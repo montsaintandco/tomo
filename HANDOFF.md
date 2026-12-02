@@ -386,3 +386,9 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<Supabase 대시보드 → Project Settings → AP
 - 모바일 상세(상품·경매·해외 상품)는 떠 있는 문의 버튼을 숨긴다(가격 숫자를 가렸다. 장바구니·주문과 같은 방식, 하단 바 채팅·메뉴 고객지원). 데스크톱은 그대로.
 - 시험 데이터: 상품 2·경매 1·거래 1 만들고 지움(잔여 0), tx_code_seq 92·auction_code_seq 26 되돌림, ops_outbox 생성 0. 시험 상품 [결제 시험] 상태 원복.
 - 남은 것: 로컬·시험 거래의 ops_outbox 이벤트를 운영 훅으로 안 내보내는 장치는 없다(제안만, 이번 보고 참고).
+
+## 2026-12-02 시험 계정 운영 알림 차단·0059 (Ren 「시험 알림 차단 ㄱ」)
+- 0059_test_accounts(운영 적용): `test_accounts`(profile_id·note, 운영자만 RLS) + alice·bob·center 시드. `ops_emit` 만 바꿈: 대상의 당사자(거래 구매·판매자 / 경매 판매·선두·낙찰·입찰자 / 대행 주문·신청·문의·출금 = 신청 회원 / 환불 = 받는 사람 / 신고 = 작성자)가 **전부** 시험 계정이면 outbox 에 쓰되 `dead_at=now()`, `last_error='test account'` → 크론이 안 보낸다. 한쪽이라도 실제 회원, 당사자 모름(시스템 이벤트·대상 없음·조회 실패)은 그대로 보낸다.
+- 입찰 대행(`market_bid`)은 판정하지 않고 늘 보낸다: 시험 계정 신청도 메루카리 실입찰·실결제다. 워커 큐·armed·결과·건강 신호 경로는 그대로(함수 md5 불변).
+- 고객 인앱 알림(notifications) 그대로. 어드민 사용자 목록에 「시험」 배지. 운영 API 건강 `dead_24h` 에서 시험 포기 건 제외.
+- 리허설 `docs/aaa/0059-rehearsal.sql`(begin + 본문 + DO, 끝 예외 롤백) PASS 11단언(T0 시드·ops_emit 외 public 함수 190개 md5 묶음 불변, T1 시험끼리 분쟁 포기, T2 시험 판매자+실회원 구매자 정상, T3 claim 대상 여부, T4 문의, T5 신고, T6 경매, T7 시스템·market_bid·대상 없음·잘못된 id 전송, T8 dedupe, T9 RLS). 결함 주입 2종(한쪽만 시험이어도 포기 → T2·T3·T6, 당사자 없음도 포기 → T7) 검출. 되돌리기는 파일 끝 주석.

@@ -74,7 +74,7 @@ const health: Handler = async ({ admin }) => {
     admin.from("cron_runs").select("job, ok, created_at").order("created_at", { ascending: false }).limit(300),
     admin.from("ops_outbox").select("id", { count: "exact", head: true }).is("sent_at", null).is("dead_at", null),
     admin.from("ops_outbox").select("id", { count: "exact", head: true }).is("sent_at", null).is("dead_at", null).gt("attempts", 0),
-    admin.from("ops_outbox").select("id", { count: "exact", head: true }).gte("dead_at", day),
+    admin.from("ops_outbox").select("id", { count: "exact", head: true }).gte("dead_at", day).or("last_error.is.null,last_error.neq.\"test account\""), // 시험 계정 포기(0059)는 빼고
     admin.from("ops_outbox").select("sent_at").not("sent_at", "is", null).order("sent_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("error_events").select("id", { count: "exact", head: true }).gte("last_at", day),
   ]);

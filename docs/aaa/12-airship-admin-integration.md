@@ -426,6 +426,8 @@
 | `bid.capture_failed` | 매입 실패 확정(PI canceled) | MB 번호 / 상한가(엔) | `market_bid` |
 | `bid.auth_expiring` | 끝나지 않은 신청의 카드 승인 만료 24시간·6시간 전(각 1번) | MB 번호 / 승인액(원) | `market_bid` |
 
+- **시험 계정(0059, 2026-12-02)**: 당사자가 전부 `test_accounts`(alice·bob·center)인 이벤트는 outbox 에 쓰되 바로 포기(`dead_at`, `last_error='test account'`) → 보내지 않는다. 한쪽이라도 실제 회원·당사자 모름(시스템 이벤트)·`market_bid`(실입찰) 은 그대로 보낸다. 건강 `dead_24h` 에서 뺀다.
+
 ### 9.6 검증(2026-11-27)
 
 | 항목 | 결과 |

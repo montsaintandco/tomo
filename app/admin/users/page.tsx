@@ -29,6 +29,9 @@ export default async function AdminUsersPage(props: { searchParams: Promise<{ q?
   if (f === "suspended") query = query.eq("suspended", true);
   const { data, count } = await query;
   const rows = (data ?? []) as { id: string; nickname: string; country: "KR" | "JP"; region: string; language: string; trust_temp: number; is_admin: boolean; suspended: boolean; created_at: string }[];
+  // 시험 계정(0059) — 이 계정끼리의 일은 센터 알림으로 안 나간다
+  const { data: tests } = rows.length ? await supabase.from("test_accounts").select("profile_id").in("profile_id", rows.map((u) => u.id)) : { data: [] };
+  const testIds = new Set((tests ?? []).map((t: { profile_id: string }) => t.profile_id));
 
   return (
     <>
@@ -58,7 +61,8 @@ export default async function AdminUsersPage(props: { searchParams: Promise<{ q?
                 <span className="flex gap-1">
                   {u.is_admin && <Pill tone="navy">운영자</Pill>}
                   {u.suspended && <Pill tone="red">정지</Pill>}
-                  {!u.is_admin && !u.suspended && <span className="a-faint">—</span>}
+                  {testIds.has(u.id) && <Pill tone="amber">시험</Pill>}
+                  {!u.is_admin && !u.suspended && !testIds.has(u.id) && <span className="a-faint">—</span>}
                 </span>
               </td>
               <td className="a-faint tnum whitespace-nowrap">{fmtDate(u.created_at)}</td>
