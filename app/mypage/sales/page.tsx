@@ -34,6 +34,10 @@ export default async function MySales(props: { searchParams: Promise<{ tab?: str
       .select("id, title, price, currency, status, images, hidden, hidden_by_admin, sale_type")
       .eq("seller_id", viewer.id).order("created_at", { ascending: false }).limit(limit + 1);
     const list = (data ?? []).slice(0, limit);
+    // 취소가 아닌 거래가 있는 상품 = 상태 변경·삭제 잠김(0058·거래 FK)
+    const { data: txRows } = list.length ? await supabase.from("transactions").select("listing_id")
+      .in("listing_id", list.map((l) => l.id)).neq("status", "cancelled") : { data: [] };
+    const locked = new Set((txRows ?? []).map((x) => x.listing_id));
     body = (
       <>
         <div className="flex flex-col gap-2">
@@ -42,7 +46,9 @@ export default async function MySales(props: { searchParams: Promise<{ tab?: str
               <Row href={`/listings/${l.id}`} image={(l.images as string[])?.[0]} title={l.title} bare
                 sub={`${auctionOn && l.sale_type === "auction" ? `${t(lang, "auction.badge")} · ` : ""}${statusOf(l.status)}${l.hidden ? ` · ${t(lang, "own.hidden")}` : ""}`} right={priceOf(l)} />
               {/* 경매 상품은 숨기기·삭제 대신 상세의 경매 조치(취소·다시 경매·전환)를 쓴다 */}
-              {!(auctionOn && l.sale_type === "auction") && <ListingOwnerActions listingId={l.id} status={l.status} hidden={!!l.hidden} hiddenByAdmin={!!l.hidden_by_admin} lang={lang} />}
+              {l.sale_type === "auction"
+                ? <p className="mt-3 text-[12px] text-ink-soft">{t(lang, "own.auctionLocked")}</p>
+                : <ListingOwnerActions listingId={l.id} status={l.status} hidden={!!l.hidden} hiddenByAdmin={!!l.hidden_by_admin} lang={lang} locked={locked.has(l.id)} />}
             </div>
           ))}
           {list.length === 0 && <Empty text={t(lang, "profile.noListings")} />}

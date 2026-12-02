@@ -12,9 +12,9 @@ export type ReceivedOffer = {
 };
 
 // 판매자 도구 (본인 상품에서만): 끌어올리기(당근) + 받은 가격제안 수락/거절(메루카리)
-export default function SellerPanel({ listingId, currency, bumpedAt, active, offers, lang, status, hidden, hiddenByAdmin }: {
+export default function SellerPanel({ listingId, currency, bumpedAt, active, offers, lang, status, hidden, hiddenByAdmin, locked = false }: {
   listingId: string; currency: Currency; bumpedAt: string; active: boolean; offers: ReceivedOffer[]; lang: Lang;
-  status: string; hidden: boolean; hiddenByAdmin: boolean;
+  status: string; hidden: boolean; hiddenByAdmin: boolean; locked?: boolean;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
@@ -59,7 +59,7 @@ export default function SellerPanel({ listingId, currency, bumpedAt, active, off
         </button>
       </div>
       {!canBump && active && <p className="mt-1 text-right text-[12px] text-ink-soft">{t(lang, "bump.wait", { h: hoursLeft })}</p>}
-      <ListingOwnerActions listingId={listingId} status={status} hidden={hidden} hiddenByAdmin={hiddenByAdmin} lang={lang} />
+      <ListingOwnerActions listingId={listingId} status={status} hidden={hidden} hiddenByAdmin={hiddenByAdmin} lang={lang} locked={locked} />
 
       <h3 className="mt-4 text-[13px] font-bold text-ink">{t(lang, "offers.received")}</h3>
       {offers.length === 0 ? (

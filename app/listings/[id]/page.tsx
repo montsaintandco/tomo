@@ -88,11 +88,13 @@ export default async function ListingDetail(props: { params: Promise<{ id: strin
   const receivedOffers = (receivedRes.data ?? []) as unknown as ReceivedOffer[];
   // 판매자 신뢰 지표(공개 함수) + 내 여행 일정과 이 상품 동네 매칭(본인 행 RLS)
   const today = new Date().toISOString().slice(0, 10);
-  const [statsRes, tripRes] = await Promise.all([
+  const [statsRes, tripRes, txLockRes] = await Promise.all([
     supabase.rpc("seller_stats", { uid: seller.id }),
     viewer.guest || l.country === viewer.country ? Promise.resolve({ data: null })
       : supabase.from("trips").select("region, start_date, end_date").eq("user_id", viewer.id).eq("country", l.country)
           .gte("end_date", today).order("start_date").limit(1).maybeSingle(),
+    // 취소가 아닌 거래가 있으면 판매자 상태 버튼·삭제 숨김(0058·거래 FK)
+    isMine ? supabase.from("transactions").select("id").eq("listing_id", l.id).neq("status", "cancelled").limit(1) : Promise.resolve({ data: null }),
   ]);
   const sellerStats = (statsRes.data ?? null) as SellerStatsData | null;
   const myTrip = (tripRes.data ?? null) as { region: string; start_date: string; end_date: string } | null;
@@ -301,7 +303,7 @@ export default async function ListingDetail(props: { params: Promise<{ id: strin
         {isMine && !isAuction && (
           <SellerPanel listingId={l.id} currency={l.currency} bumpedAt={l.bumped_at ?? l.created_at}
             active={canAct} offers={receivedOffers} lang={lang}
-            status={l.status} hidden={!!l.hidden} hiddenByAdmin={!!l.hidden_by_admin} />
+            status={l.status} hidden={!!l.hidden} hiddenByAdmin={!!l.hidden_by_admin} locked={!!txLockRes.data?.length} />
         )}
 
         {/* 크로스보더 안내 웰 */}

@@ -35,7 +35,7 @@ export default function SupportLauncher({ lang, loggedIn: loggedInGuess, ai = fa
   }, [open, tab, loggedIn, tickets]);
 
   if (hideSupportLauncher(path)) return null;
-  // 모바일: 상세는 하단 고정 구매 바 위로, 그 밖은 하단 탭 위로. 아이콘만 둬서 카드를 덜 가린다(라벨은 데스크톱)
+  // 모바일: 상세는 숨긴다(떠 있으면 가격 숫자를 가린다. 하단 바에 채팅, 메뉴에 고객지원 — 장바구니·주문과 같은 방식). 그 밖은 하단 탭 위로, 아이콘만(라벨은 데스크톱)
   const onDetail = /^\/(listings|global)\/./.test(path);
 
   const show = () => { setOpen(true); setTab("home"); setBotOpen(false); ref.current?.showModal(); };
@@ -52,7 +52,7 @@ export default function SupportLauncher({ lang, loggedIn: loggedInGuess, ai = fa
   return (
     <>
       <button type="button" onClick={show} aria-label={t(lang, "support.title")}
-        className={`press fixed right-3 z-30 flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-tomo-navy text-sm font-bold text-white shadow-lift md:bottom-6 md:right-6 md:w-auto md:pl-4 md:pr-5 ${onDetail ? "bottom-[88px] standalone:bottom-[150px]" : "bottom-[calc(5rem+env(safe-area-inset-bottom))]"}`}>
+        className={`press fixed right-3 z-30 h-12 w-12 items-center justify-center gap-2 rounded-full bg-tomo-navy text-sm font-bold text-white shadow-lift md:bottom-6 md:right-6 md:flex md:w-auto md:pl-4 md:pr-5 ${onDetail ? "hidden" : "flex bottom-[calc(5rem+env(safe-area-inset-bottom))]"}`}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden><path d="M4 5.5h16v10H9l-4 3.5v-3.5H4z" /></svg>
         <span className="hidden md:inline">{t(lang, "support.cta")}</span>
       </button>
