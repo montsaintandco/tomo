@@ -392,3 +392,16 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<Supabase 대시보드 → Project Settings → AP
 - 입찰 대행(`market_bid`)은 판정하지 않고 늘 보낸다: 시험 계정 신청도 메루카리 실입찰·실결제다. 워커 큐·armed·결과·건강 신호 경로는 그대로(함수 md5 불변).
 - 고객 인앱 알림(notifications) 그대로. 어드민 사용자 목록에 「시험」 배지. 운영 API 건강 `dead_24h` 에서 시험 포기 건 제외.
 - 리허설 `docs/aaa/0059-rehearsal.sql`(begin + 본문 + DO, 끝 예외 롤백) PASS 11단언(T0 시드·ops_emit 외 public 함수 190개 md5 묶음 불변, T1 시험끼리 분쟁 포기, T2 시험 판매자+실회원 구매자 정상, T3 claim 대상 여부, T4 문의, T5 신고, T6 경매, T7 시스템·market_bid·대상 없음·잘못된 id 전송, T8 dedupe, T9 RLS). 결함 주입 2종(한쪽만 시험이어도 포기 → T2·T3·T6, 당사자 없음도 포기 → T7) 검출. 되돌리기는 파일 끝 주석.
+
+## 2026-12-03 주 주소 이전: tomo.airship.click → tomomarket.net (Ren 「도메인 연결 ㄱ」)
+- 도메인: Porkbun(mellowdazzle, 주문 12842175) tomomarket.net, 만료 2027-12-03, 자동 갱신·잠금·WHOIS 보호 켜짐. 네임서버 owen/summer.ns.cloudflare.com(레지스트리 반영 확인).
+- Cloudflare(에어쉽과 같은 계정 47b87eca…): 영역 tomomarket.net(Free, zone `04e7c2203632293dc585c8963bad75f8`, 2026-12-03 06:42 UTC active). 레코드 @ A 57.182.181.165 Proxied, www CNAME tomomarket.net Proxied, TXT google-site-verification(서치콘솔 도메인 속성). SSL Full(strict)·Always Use HTTPS on·TLS 1.2 이상(airship.click 과 같음). 봇 설정·robots 관리 끔(같음). airship.click 영역의 확인 화면·속도 제한 규칙은 옮기지 않았다.
+- Coolify `tomo-image` 도메인: https://tomo.airship.click(유지) + https://tomomarket.net + https://www.tomomarket.net, Let's Encrypt 발급 확인(Full strict 로 200). 런타임 env `NEXT_PUBLIC_SITE_URL`=https://tomomarket.net, Actions Variables 도 같은 값.
+- 코드 5d4a216: `lib/site.ts` 기본값 tomomarket.net + `LEGACY_SITE_URLS`, `proxy.ts hostRedirect` — 옛 주소·www 로 연 화면(GET·HEAD, RSC 아님)은 같은 경로·쿼리의 새 주소로 301, `/api/**`·`/auth/**` 는 옛 주소에서도 그대로 동작(크론·웹훅·에어쉽 운영 API·전환 전 결제창 복귀). robots·sitemap·llms 도 옛 주소에서 301. `lib/stripe.ts isOwnApp` — 운영 빌드는 옛 `tomo:https://tomo.airship.click` 표시 결제창도 우리 것으로 확정(전환 시점 진행 건 0건이었음). 네이버 소유확인 메타 두 개.
+- Supabase Auth: Site URL https://tomomarket.net, Redirect URLs 에 https://tomomarket.net/auth/callback·/** 추가(옛 항목 유지). 이메일 가입 끔·훅(0060)은 안 건드림. Google OAuth 는 Supabase 콜백이라 변경 없음.
+- Stripe: 운영 웹훅 we_1UfrC7… 와 테스트 웹훅 we_1Ufr1d… 의 주소만 https://tomomarket.net/api/stripe/webhook 으로(서명 비밀 그대로). 테스트 웹훅은 운영 서버가 운영 서명 비밀만 알아 원래도 실패(42건/주) — 영향 없음.
+- pg_cron: 0061_cron_domain_move(되돌림 리허설 후 적용) — tomo_rates·tomo_ops_outbox·tomo_market_bids_stripe 주소만 교체, 이후 pg_net 응답 200 계속.
+- 에어쉽: connected_sites tomo base_url·admin_url, integration_secrets site:tomo base_url 을 새 주소로(대시보드 SQL). 커밋 43523b26(검사·안내 문구). 결제 판별은 원래 접두어(`tomo:`)라 새·옛 둘 다 tomo. 적용 직후 last_ok_at·워커 건강 신호 계속 수신 확인.
+- 검색: 구글 서치콘솔 도메인 속성 tomomarket.net(DNS TXT) 확인·사이트맵 제출·「주소 변경」(tomo.airship.click → tomomarket.net, 유효성 검사 통과, 2026-12-03 시작). 네이버 서치어드바이저 tomomarket.net 등록·소유확인(메타)·사이트맵·robots 수집요청. IndexNow 같은 키(새 주소 키 파일 200), 새 주소로 1회 알림 202.
+- 사용자 영향: 로그인 쿠키는 주소별이라 기존 회원은 새 주소에서 다시 로그인해야 한다. 웹푸시 구독도 주소(출처)별이라 새 주소에서 다시 허용해야 알림이 온다.
+- 되돌리기: Actions Variables·Coolify env `NEXT_PUBLIC_SITE_URL` 을 https://tomo.airship.click 으로 → server-image 재빌드(옛 주소가 주 주소가 되고 301 이 멈춤). 0061 하단 SQL 로 크론 주소 복귀, Stripe 웹훅 주소·Supabase Site URL·에어쉽 두 행 되돌림. 새 도메인 자체는 Cloudflare 레코드 삭제로 끊을 수 있다(옛 주소는 그대로 살아 있음).

@@ -282,7 +282,7 @@
 
 | 항목 | 값 |
 |---|---|
-| 주소 | `https://tomo.airship.click/api/ops/<경로>` |
+| 주소 | `https://tomomarket.net/api/ops/<경로>` (2026-12-03 주소 이전. 옛 주소 `https://tomo.airship.click/api/ops/<경로>` 도 계속 동작) |
 | 꺼짐 | env `OPS_BRIDGE_SECRET` 이 없으면 모든 경로 503 `ops bridge disabled` |
 | 필수 헤더 | `x-ops-version: 1`, `x-ops-key-id`, `x-ops-ts`(유닉스 초), `x-ops-sig`(hex 소문자) |
 | 운영자 헤더 | `x-ops-actor-id`(센터 관리자 id), `x-ops-actor-email`, `x-ops-scope`(`ops`\|`money`). meta·health 는 없어도 된다. 7장의 본문 `actor` 대신 이 헤더를 쓴다 |
