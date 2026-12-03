@@ -20,6 +20,7 @@ import { TomoSymbol, CountryChip } from "@/components/Brand";
 import Link from "next/link";
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import SourceLogo from "@/components/SourceLogo";
 import OriginalToggle from "@/components/OriginalToggle";
 import { translateTexts } from "@/lib/translate";
@@ -107,6 +108,8 @@ async function sellerCancels(source: MarketSource, sellerName: string): Promise<
   }
 }
 
+const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|preview/i; // app/listings/[id] 와 같은 판별
+
 // 마켓을 지금 못 읽었을 때(차단·시간 초과·형식 변경) — 404 「없는 페이지」와 구분한다. 색인은 generateMetadata 의 noindex 가 막는다
 const UNAVAILABLE = {
   ko: { msg: "지금 이 마켓 상품을 불러오지 못했어요", sub: "잠시 뒤 다시 열어 주세요. 상품이 없어진 것은 아니에요.", retry: "다시 열기", global: "해외직구 보기" },
@@ -141,7 +144,10 @@ export default async function ExternalItemPage(props: {
 
   // 라이브 파싱과 캐시 조회를 동시에 — 캐시는 파서 실패·한국 소스 어드민 등록분 폴백
   const [{ item: live, gone }, { data: cached }] = await Promise.all([
-    LIVE_SOURCES.includes(source) ? loadItemResult(source, params.id) : Promise.resolve({ item: null, gone: true }),
+    // 크롤러는 마켓을 부르지 않는다(캐시만) — 크롤이 몰리면 서버 IP 가 마켓에 차단된다(2026-12-03 야후 429). 상세는 noindex 라 본문이 없어도 된다
+    !LIVE_SOURCES.includes(source) ? Promise.resolve({ item: null, gone: true })
+      : BOT_UA.test((await headers()).get("user-agent") ?? "") ? Promise.resolve({ item: null, gone: false })
+      : loadItemResult(source, params.id),
     supabase.from("external_items").select("*").eq("source", source).eq("source_id", params.id).maybeSingle(),
   ]);
   if (!live && !cached) { if (gone) notFound(); return <MarketUnavailable lang={lang} href={`/global/${source}/${params.id}`} />; }

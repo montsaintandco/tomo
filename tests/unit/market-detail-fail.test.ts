@@ -8,6 +8,7 @@ const report = vi.fn();
 vi.mock("../../lib/observe", () => ({ report: (...a: unknown[]) => report(...a) }));
 
 import { loadItemResult, isGoneError } from "../../lib/market/item";
+import { fleaPause } from "../../lib/market/yahoo-flea";
 
 const html = (body: string, status = 200) => ({ ok: status < 400, status, text: async () => body, json: async () => ({ items: [] }) });
 // 플리마 상품 페이지 모양(2026-12-03 z738546624 실측의 필요한 칸만)
@@ -15,7 +16,7 @@ const FLEA_PAGE = `<html><script id="__NEXT_DATA__" type="application/json">${JS
   props: { initialState: { itemsState: { items: { item: { id: "z738546624", title: "ポケモンカード BOX", price: 7300, status: "OPEN", description: "未開封", media: [{ content: { url: "https://img/1.jpg" } }], seller: { id: "s1", nickname: "n" } } } } } },
 })}</script></html>`;
 
-beforeEach(() => { fetchWithRetry.mockReset(); report.mockReset(); });
+beforeEach(() => { fetchWithRetry.mockReset(); report.mockReset(); fleaPause.until = 0; });
 
 describe("상세 실패 종류", () => {
   it("플리마 표본은 정상 파싱", async () => {
@@ -45,6 +46,15 @@ describe("상세 실패 종류", () => {
     fetchWithRetry.mockRejectedValue(Object.assign(new Error("fetch failed"), { cause: { code: "ECONNRESET" } }));
     expect((await loadItemResult("yahoo_flea", "z1234567")).gone).toBe(false);
     expect(String(report.mock.calls.at(-1)![0].message)).toContain("ECONNRESET");
+  });
+
+  it("429(과다 요청 차단) 뒤 10분은 야후를 다시 부르지 않는다", async () => {
+    fetchWithRetry.mockResolvedValue(html("<title>Yahoo! JAPAN - ご覧になろうとしているページは現在表示できません。</title>", 429));
+    expect((await loadItemResult("yahoo_flea", "z1234567")).gone).toBe(false);
+    expect(await loadItemResult("yahoo_flea", "z7654321")).toEqual({ item: null, gone: false });
+    expect(fetchWithRetry).toHaveBeenCalledTimes(1);
+    // 같은 차단 화면은 한 행으로 묶인다(본문 길이를 메시지에 넣지 않음)
+    expect(String(report.mock.calls[0][0].message)).toBe("market detail yahoo_flea: Yahoo Flea 429 (Yahoo! JAPAN - ご覧になろうとしているページは現在表示できません。)");
   });
 
   it("판정 문구", () => {

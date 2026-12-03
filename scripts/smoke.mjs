@@ -61,6 +61,18 @@ for (const [path, ok] of CHECKS) {
   if (!pass) fails.push(`${path} → ${r.status}${path === "/api/health" ? ` ${r.text.slice(0, 120)}` : ""}`);
 }
 
+// 외부 마켓 상세 — 마켓 사정(차단·구조 변경)에 달렸으므로 실패해도 경고만(2026-12-03 야후 429 로 플리마 상세가 조용히 404 화면이 됐던 사고)
+const warns = [];
+const list = await get(`/global?q=${encodeURIComponent("ポケモン")}`);
+for (const src of ["yahoo_flea", "mercari"]) {
+  const href = new RegExp(`/global/${src}/[A-Za-z0-9]+`).exec(list.text)?.[0];
+  const r = href ? await get(href) : null;
+  const pass = !!r && r.status === 200 && /<h1/.test(r.text) && !r.text.includes("data-market-unavailable");
+  console.log(`${pass ? "OK  " : "WARN"} ${r?.status ?? "-"} ${href ?? `${src} 상세 링크 없음`}`);
+  if (!pass) warns.push(`${src} 상세를 못 읽음 ${href ?? "(목록에 링크 없음)"} — /admin/errors 의 market detail 행 확인`);
+}
+if (warns.length) await alert(`[TOMO 스모크 경고] ${base}\n- ${warns.join("\n- ")}`);
+
 if (fails.length) {
   await alert(`[TOMO 스모크 실패] ${base}${sha ? ` (${sha.slice(0, 7)})` : ""}\n- ${fails.join("\n- ")}`);
   console.error(fails.join("\n"));

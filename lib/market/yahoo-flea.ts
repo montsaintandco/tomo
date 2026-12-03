@@ -71,9 +71,15 @@ const LOCATION: Record<string, string> = {
   KUMAMOTO: "熊本県", OITA: "大分県", MIYAZAKI: "宮崎県", KAGOSHIMA: "鹿児島県", OKINAWA: "沖縄県",
 };
 
+// 야후가 상품 HTML 에 429(과다 요청 차단 화면)를 주면 10분 동안 부르지 않는다 — 계속 두드리면 차단이 길어진다(2026-12-03 사고).
+// 검색 API(같은 호스트)는 그때도 살아 있었으므로 멈추지 않는다
+export const fleaPause = { until: 0, ms: 10 * 60_000 };
+
 export async function yahooFleaItem(id: string): Promise<MarketItemDetail> {
   if (!/^[a-z]\d{6,}$/i.test(id)) throw new Error("잘못된 상품 번호");
-  const res = await fetchWithRetry(`${BASE}/item/${id}`, { headers: { ...HEADERS, Accept: "text/html" }, next: { revalidate: 120 } });
+  if (Date.now() < fleaPause.until) throw new Error("Yahoo Flea 429 (차단 대기 중)");
+  const res = await fetchWithRetry(`${BASE}/item/${id}`, { headers: { ...HEADERS, Accept: "text/html" }, next: { revalidate: 120 }, retries: 0 });
+  if (res.status === 429) fleaPause.until = Date.now() + fleaPause.ms;
   if (!res.ok) throw await httpError("Yahoo Flea", res);
   const j = extractNextData(await res.text());
   const item = j?.props?.initialState?.itemsState?.items?.item;

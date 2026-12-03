@@ -39,9 +39,9 @@ export async function fetchWithRetry(url: string, opts: FetchRetryOptions = {}):
   throw lastErr ?? new Error("fetchWithRetry: unknown failure");
 }
 
-// 실패 응답을 오류로 — 본문 길이·<title> 을 cause 에 싣는다. 진짜 404 와 차단·확인 화면(404·403 로 오는)을 기록에서 가르는 단서
+// 실패 응답을 오류로 — 본문 <title> 을 cause 에 싣는다. 진짜 404 와 차단·확인 화면(404·403 로 오는)을 기록에서 가르는 단서
 export async function httpError(label: string, res: Response): Promise<Error> {
   const body = await res.text().catch(() => "");
   const title = /<title[^>]*>([^<]{0,80})/i.exec(body)?.[1]?.trim() || "-";
-  return new Error(`${label} ${res.status}`, { cause: { message: `len ${body.length}, title ${title}` } });
+  return new Error(`${label} ${res.status}`, { cause: { message: title } }); // 길이는 빼야 같은 화면이 한 행으로 묶인다
 }
