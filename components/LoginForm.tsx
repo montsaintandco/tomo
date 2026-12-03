@@ -62,7 +62,11 @@ export default function LoginForm({ lang }: { lang: Lang }) {
         if (/rate limit|too many/i.test(error.message)) return setError(t(lang, "auth.errRate"));
         setError(t(lang, "auth.errGeneric"));
       } else {
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        const { data, error } = await supabase.auth.signUp({
+          email, password,
+          // 이메일 확인을 켜면 메일 링크가 콜백에서 세션 교환 후 온보딩으로 온다(허용 목록에 /auth/callback 있음)
+          options: { emailRedirectTo: `${location.origin}/auth/callback?next=/onboarding` },
+        });
         if (!error) {
           // 이메일 인증이 켜진 프로젝트면 세션 없이 성공 — 온보딩으로 보내면 로그인으로 튕기므로 안내
           if (!data.session) return setError(t(lang, "auth.errConfirm"));
