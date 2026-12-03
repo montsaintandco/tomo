@@ -405,3 +405,24 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<Supabase 대시보드 → Project Settings → AP
 - 검색: 구글 서치콘솔 도메인 속성 tomomarket.net(DNS TXT) 확인·사이트맵 제출·「주소 변경」(tomo.airship.click → tomomarket.net, 유효성 검사 통과, 2026-12-03 시작). 네이버 서치어드바이저 tomomarket.net 등록·소유확인(메타)·사이트맵·robots 수집요청. IndexNow 같은 키(새 주소 키 파일 200), 새 주소로 1회 알림 202.
 - 사용자 영향: 로그인 쿠키는 주소별이라 기존 회원은 새 주소에서 다시 로그인해야 한다. 웹푸시 구독도 주소(출처)별이라 새 주소에서 다시 허용해야 알림이 온다.
 - 되돌리기: Actions Variables·Coolify env `NEXT_PUBLIC_SITE_URL` 을 https://tomo.airship.click 으로 → server-image 재빌드(옛 주소가 주 주소가 되고 301 이 멈춤). 0061 하단 SQL 로 크론 주소 복귀, Stripe 웹훅 주소·Supabase Site URL·에어쉽 두 행 되돌림. 새 도메인 자체는 Cloudflare 레코드 삭제로 끊을 수 있다(옛 주소는 그대로 살아 있음).
+## 2026-12-03 tomomarket.net Cloudflare 보안 규칙 (Ren 「tomo 보안 규칙 ㄱ」, 16:0x~16:2x KST)
+airship.click 영역의 봇 확인 화면·속도 제한 규칙을 TOMO 경로에 맞춰 옮겼다. airship.click 영역은 읽기만 했고 바꾸지 않았다. 코드 변경 없음.
+
+이미 같은 것(손대지 않음): 계정 단위 IP 차단 2개(58.152.20.13·141.164.34.51, 12/03 보안 2·4)는 모든 영역에 걸려 tomomarket.net 에도 적용 중. Security Level medium·Browser Integrity Check on·Challenge Passage 30분·Bot Fight Mode 끔·AI 봇 차단 끔·Free 관리형 규칙(자동)·Under Attack 아님은 두 영역이 원래 같다. Bot Fight Mode 는 airship 과 같은 이유(무료는 경로 예외 불가 → 웹훅·pg_net·에어쉽 서버 호출까지 막을 수 있음)로 켜지 않았다.
+
+커스텀 규칙(ruleset `0d4ff8c6d0924cea8bed2ed94f84f56e`, 3/5, 위에서부터 평가):
+| 순서 | id | 동작 | 내용 |
+|---|---|---|---|
+| 1 | d38fa95ef76f44cc960722927c2ad54a | skip(남은 커스텀 규칙·속도 제한·BIC·Security Level 건너뜀, 로그 남김) | host ∈ {tomomarket.net, www} 이고 경로가 `/api/stripe/webhook`·`/api/stripe/return`·`/api/cron/*`·`/api/ops/*`·`/api/health`·`/auth/callback` |
+| 2 | 2e7d07920da84e4fa8088716a3a9b24f | block | `ip.src in {219.136.144.0/24}`(airship CN 스크래퍼 규칙 이식) 또는 tomo 호스트의 스캐너 경로(`/.env*`·`/.git*`·`/wp-*`·`/phpmyadmin*`·`/vendor/*`·`/cgi-bin/*`, 확장자 php·asp·aspx·jsp·cgi·env·sql·bak). Next.js 라 정상 경로와 겹치지 않음 |
+| 3 | 41589965b1174b76baae3e651eb3c351 | managed_challenge | airship `b98ceddd` 이식: tomo 호스트 화면(HTML) 요청 중 클라우드·프록시 ASN 40개(airship 과 같은 목록) 또는 UA `HeadlessChrome`. 제외: `cf.client.bot`(Googlebot·Bingbot 등 검증 봇), 계정 목록 `$ai_search_bots`, 경로 `/api/` `/auth/` `/_next/` `/cdn-cgi/` `/.well-known/`, 정적 확장자(js·css·이미지·폰트·txt·xml·json 등 — robots·sitemap·llms.txt·IndexNow 키 파일 포함), UA `tomo-smoke`(GitHub Actions 스모크, Azure 8075), UA 에 facebookexternalhit·Twitterbot·kakaotalk-scrap·Yeti·Slackbot·Discordbot·TelegramBot(OG 미리보기·네이버) |
+
+속도 제한(ruleset `395fac71fa134e92b375163828d17ee5`, 1/1): id `659287946106428483da0eb292a73e4a`, 경로 ∈ {/api/global/search, /api/market/price, /api/support-ai, /api/proxy, /api/market-bid, /api/order, /api/checkout, /api/wish/external, /api/support, /api/support/tickets, /api/report, /api/listings, /api/conversations, /api/messages, /api/cart, /api/block, /api/auctions} 또는 `/api/auctions/` 로 시작, 검증 봇 제외 → IP+데이터센터당 10초 30건 넘으면 10초 차단(429). airship `298841a0` 과 같은 수치. 웹훅·크론·ops·health 는 목록 밖이고 1번 skip 도 건너뜀. 앱 안 한도(lib/ratelimit.ts, 분당)는 그대로 안쪽 방어.
+
+안 넣은 것: airship 의 헤더 변환(x-verified-bot·x-client-asn)과 Turnstile 사람 확인 통행증은 tomo 코드가 쓰지 않아 넣지 않았다(필요하면 코드 작업). 로그인·가입은 브라우저가 Supabase 로 직접 가서 Cloudflare 로 제한할 수 없다(이메일 가입은 0060 훅으로 이미 막힘). /admin 국가 제한은 운영자 이동 시 사고 위험이 있어 넣지 않았다.
+
+확인(적용 직후): 집 회선 브라우저로 홈·검색(ポケモン)·상세(/global/mercari/…)·로그인 화면 정상(확인 화면 없음). curl: /api/health 200, HeadlessChrome UA 로 / → 403 `cf-mitigated: challenge`, 같은 UA 로 /api/health 200, tomo-smoke UA / 200, /.env·/wp-login.php·/index.php 403, /api/cart 34연속 → 30번째까지 405·31번째부터 429, 12초 뒤 풀림, 그동안 /api/stripe/webhook POST 400(서명 없음, 정상). Cloudflare 이벤트: 에어쉽 서버(57.182.181.165, AWS)의 /api/ops/*(worker-health·worker-queue·counts) 200, Supabase pg_net(2406:da12:…)의 /api/cron/ops-outbox·market-bids 200 — 모두 1번 skip 으로 통과. market_bid_worker_health received_at 계속 갱신. 적용 뒤 4분(16:08~16:12 KST) 크론·ops 응답 전부 200, 기계 경로에 확인 화면·차단 0건. GitHub Actions smoke #51(수동) 초록. 같은 4분에 확인 화면을 받은 것은 DigitalOcean·AWS(python-httpx)·ColoCrossing 의 / 요청 5건(새 도메인 훑는 스캐너로 보임, 추정).
+
+옛 주소 tomo.airship.click: airship.click 영역 규칙은 확인 화면·캐시·www 리다이렉트가 host ∈ {airship.click, www, tokyo} 라 tomo 에 안 걸리고, 속도 제한 11개 경로는 tomo 에 없는 경로, 차단은 IP 만 대상이라 tomo 의 /api·크론·웹훅 호환 경로를 막지 않는다.
+
+되돌리기: Cloudflare → tomomarket.net → Security rules 에서 규칙 끄기/삭제. API 는 `DELETE /zones/04e7c2203632293dc585c8963bad75f8/rulesets/<ruleset>/rules/<rule id>`(위 id). 대시보드 세션으로 API 를 부를 때 `x-cross-site-security` 헤더를 붙이면 대시보드 WAF 가 403 을 낸다 — `x-atok` 만 붙인다.
