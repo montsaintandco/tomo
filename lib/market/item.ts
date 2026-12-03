@@ -7,19 +7,38 @@ import { joongnaItem } from "@/lib/market/joongna";
 import { LIVE_SOURCES, SOURCE_CURRENCY, type MarketSource, type MarketItemDetail } from "@/lib/market/types";
 import { parseMarketUrl } from "@/lib/market/url";
 import { isMarketImageUrl } from "@/lib/url-guard";
+import { report } from "@/lib/observe";
+
+// 마켓이 「없다」고 답한 실패(삭제·종료·잘못된 번호) — 그 밖(차단·시간 초과·형식 변경)은 일시 오류
+export function isGoneError(msg: string): boolean {
+  return / 404$|찾을 수 없어요|잘못된 상품 번호/.test(msg);
+}
+
+// 상세 읽기 + 실패 종류. 일시 오류는 error_events 에 남긴다(2026-12-03 야후 상세가 조용히 404 화면으로 바뀐 사고 — 기록이 없어 원인을 못 봤다)
+export async function loadItemResult(source: MarketSource, id: string): Promise<{ item: MarketItemDetail | null; gone: boolean }> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return { item: null, gone: true }; // 경로 세그먼트 삽입 방지 (../, %23 등)
+  try {
+    if (source === "mercari") return { item: await mercariItem(id), gone: false };
+    if (source === "yahoo_auction") return { item: await yahooAuctionItem(id), gone: false };
+    if (source === "yahoo_flea") return { item: await yahooFleaItem(id), gone: false };
+    if (source === "daangn") return { item: await daangnItem(id), gone: false };
+    if (source === "joongna") return { item: await joongnaItem(id), gone: false };
+  } catch (e) {
+    const cause = e instanceof Error ? (e.cause as { code?: string; message?: string } | undefined) : undefined;
+    const msg = (e instanceof Error ? e.message : String(e)) + (cause ? ` (${cause.code ?? cause.message ?? ""})` : "");
+    const gone = isGoneError(msg);
+    if (!gone) {
+      console.error(`[market] ${source} detail ${id}: ${msg}`);
+      // id 는 경로에만 — 메시지가 같으면 한 행으로 합쳐진다
+      report({ source: "server", message: `market detail ${source}: ${msg}`.slice(0, 300), stack: e instanceof Error ? e.stack : null, path: `/global/${source}/${id}` });
+    }
+    return { item: null, gone }; // 파서 실패·품절·차단 → 캐시 폴백
+  }
+  return { item: null, gone: true };
+}
 
 export async function loadItem(source: MarketSource, id: string): Promise<MarketItemDetail | null> {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null; // 경로 세그먼트 삽입 방지 (../, %23 등)
-  try {
-    if (source === "mercari") return await mercariItem(id);
-    if (source === "yahoo_auction") return await yahooAuctionItem(id);
-    if (source === "yahoo_flea") return await yahooFleaItem(id);
-    if (source === "daangn") return await daangnItem(id);
-    if (source === "joongna") return await joongnaItem(id);
-  } catch {
-    return null; // 파서 실패·품절·차단 → 캐시 폴백
-  }
-  return null;
+  return (await loadItemResult(source, id)).item;
 }
 
 // 카트는 주문 시 자동 결제라 가격은 서버가 직접 파싱한 값만 신뢰 — 클라이언트 스냅샷은 견적 경로(proxy)에서만.

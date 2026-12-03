@@ -6,7 +6,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { getViewerOrGuest } from "@/lib/listings";
 import { formatPrice, convertPrice } from "@/lib/currency";
 import PreorderCheck from "@/components/PreorderCheck";
-import { loadItem } from "@/lib/market/item";
+import { loadItemResult } from "@/lib/market/item";
 import { SOURCE_LABEL, LIVE_SOURCES, SOURCE_CURRENCY, type MarketSource, type MarketItemDetail } from "@/lib/market/types";
 import { t, type Lang, type I18nKey } from "@/lib/i18n";
 import ProxyRequestButton from "@/components/ProxyRequestButton";
@@ -107,6 +107,27 @@ async function sellerCancels(source: MarketSource, sellerName: string): Promise<
   }
 }
 
+// 마켓을 지금 못 읽었을 때(차단·시간 초과·형식 변경) — 404 「없는 페이지」와 구분한다. 색인은 generateMetadata 의 noindex 가 막는다
+const UNAVAILABLE = {
+  ko: { msg: "지금 이 마켓 상품을 불러오지 못했어요", sub: "잠시 뒤 다시 열어 주세요. 상품이 없어진 것은 아니에요.", retry: "다시 열기", global: "해외직구 보기" },
+  ja: { msg: "現在この商品を読み込めませんでした", sub: "しばらくしてから再度お開きください。", retry: "再読み込み", global: "海外購入を見る" },
+};
+function MarketUnavailable({ lang, href }: { lang: Lang; href: string }) {
+  const c = UNAVAILABLE[lang as keyof typeof UNAVAILABLE] ?? UNAVAILABLE.ko;
+  return (
+    <main data-market-unavailable className="mx-auto flex min-h-[70dvh] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+      <div>
+        <p className="text-sm text-ink">{c.msg}</p>
+        <p className="mt-1 text-xs text-ink-soft">{c.sub}</p>
+      </div>
+      <div className="mt-2 flex gap-2">
+        <a href={href} className="btn bg-tomo-navy px-5 py-2.5 text-sm text-white">{c.retry}</a>
+        <Link href="/global" className="btn border border-tomo-navy/15 bg-white px-5 py-2.5 text-sm text-ink">{c.global}</Link>
+      </div>
+    </main>
+  );
+}
+
 export default async function ExternalItemPage(props: {
   params: Promise<{ source: string; id: string }>;
 }) {
@@ -119,11 +140,11 @@ export default async function ExternalItemPage(props: {
   const lang: Lang = viewer.language;
 
   // 라이브 파싱과 캐시 조회를 동시에 — 캐시는 파서 실패·한국 소스 어드민 등록분 폴백
-  const [live, { data: cached }] = await Promise.all([
-    LIVE_SOURCES.includes(source) ? loadItem(source, params.id) : Promise.resolve(null),
+  const [{ item: live, gone }, { data: cached }] = await Promise.all([
+    LIVE_SOURCES.includes(source) ? loadItemResult(source, params.id) : Promise.resolve({ item: null, gone: true }),
     supabase.from("external_items").select("*").eq("source", source).eq("source_id", params.id).maybeSingle(),
   ]);
-  if (!live && !cached) notFound();
+  if (!live && !cached) { if (gone) notFound(); return <MarketUnavailable lang={lang} href={`/global/${source}/${params.id}`} />; }
 
   const item: MarketItemDetail = live ?? {
     source, sourceId: cached!.source_id, url: cached!.url,

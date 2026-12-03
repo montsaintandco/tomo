@@ -54,7 +54,8 @@ async function sellerItems(sellerId: string, exclude: string): Promise<MarketIte
 
 function extractNextData(html: string): any {
   const i = html.indexOf("__NEXT_DATA__");
-  if (i < 0) throw new Error("Yahoo!フリマ 응답 형식 변경");
+  // 형식이 다르면 무엇이 왔는지(길이·<title>) 남긴다 — 차단·동의 화면과 구조 변경을 가르는 단서
+  if (i < 0) throw new Error(`Yahoo!フリマ 응답 형식 변경 (len ${html.length}, title ${/<title[^>]*>([^<]{0,80})/i.exec(html)?.[1] ?? "-"})`);
   const start = html.indexOf(">", i) + 1;
   const end = html.indexOf("</script>", start);
   return JSON.parse(html.slice(start, end));
