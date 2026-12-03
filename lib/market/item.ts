@@ -11,7 +11,7 @@ import { report } from "@/lib/observe";
 
 // 마켓이 「없다」고 답한 실패(삭제·종료·잘못된 번호) — 그 밖(차단·시간 초과·형식 변경)은 일시 오류
 export function isGoneError(msg: string): boolean {
-  return / 404$|찾을 수 없어요|잘못된 상품 번호/.test(msg);
+  return / 404\b|찾을 수 없어요|잘못된 상품 번호/.test(msg);
 }
 
 // 상세 읽기 + 실패 종류. 일시 오류는 error_events 에 남긴다(2026-12-03 야후 상세가 조용히 404 화면으로 바뀐 사고 — 기록이 없어 원인을 못 봤다)
@@ -27,11 +27,9 @@ export async function loadItemResult(source: MarketSource, id: string): Promise<
     const cause = e instanceof Error ? (e.cause as { code?: string; message?: string } | undefined) : undefined;
     const msg = (e instanceof Error ? e.message : String(e)) + (cause ? ` (${cause.code ?? cause.message ?? ""})` : "");
     const gone = isGoneError(msg);
-    if (!gone) {
-      console.error(`[market] ${source} detail ${id}: ${msg}`);
-      // id 는 경로에만 — 메시지가 같으면 한 행으로 합쳐진다
-      report({ source: "server", message: `market detail ${source}: ${msg}`.slice(0, 300), stack: e instanceof Error ? e.stack : null, path: `/global/${source}/${id}` });
-    }
+    console.error(`[market] ${source} detail ${id}: ${msg}`);
+    // id 는 경로에만 — 메시지가 같으면 한 행으로 합쳐진다. 「없음」도 단서(길이·title)와 함께 남기되 알림은 안 보낸다(삭제 상품은 흔하다)
+    report({ source: "server", message: `market ${gone ? "gone" : "detail"} ${source}: ${msg}`.slice(0, 300), stack: e instanceof Error ? e.stack : null, path: `/global/${source}/${id}`, quiet: gone });
     return { item: null, gone }; // 파서 실패·품절·차단 → 캐시 폴백
   }
   return { item: null, gone: true };

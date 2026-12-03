@@ -1,7 +1,7 @@
 // Yahoo!フリマ(旧 PayPayフリマ, paypayfleamarket.yahoo.co.jp) 파서 (서버 전용) — 야후옥션과 별개 사이트·별개 소스.
 // 검색: 공개 JSON API /api/v1/search (정렬·가격 필터 지원). 상세: 상품 페이지 __NEXT_DATA__ initialState.itemsState.items.item
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { fetchWithRetry } from "./http";
+import { fetchWithRetry, httpError } from "./http";
 import type { SearchFilters, MarketItem, MarketItemDetail } from "./types";
 import { unbuyableReason, unbuyableDetail } from "../unbuyable";
 
@@ -74,7 +74,7 @@ const LOCATION: Record<string, string> = {
 export async function yahooFleaItem(id: string): Promise<MarketItemDetail> {
   if (!/^[a-z]\d{6,}$/i.test(id)) throw new Error("잘못된 상품 번호");
   const res = await fetchWithRetry(`${BASE}/item/${id}`, { headers: { ...HEADERS, Accept: "text/html" }, next: { revalidate: 120 } });
-  if (!res.ok) throw new Error(`Yahoo Flea ${res.status}`);
+  if (!res.ok) throw await httpError("Yahoo Flea", res);
   const j = extractNextData(await res.text());
   const item = j?.props?.initialState?.itemsState?.items?.item;
   if (!item?.title) throw new Error("상품 정보를 찾을 수 없어요 (삭제됐을 수 있어요)");

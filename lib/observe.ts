@@ -5,7 +5,7 @@ import { SITE_URL } from "./site";
 // 오류 관측 — error_events(0032) 적재 + 텔레그램 알림. 서버에서만 import.
 // report() 는 await 하지 않고 던지지도 않는다: 적재·알림이 실패해도 원래 요청에 영향이 없어야 한다.
 export type ErrorSource = "server" | "client" | "csp";
-export type ErrorReport = { source: ErrorSource; message: string; stack?: string | null; path?: string | null; digest?: string | null; userId?: string | null };
+export type ErrorReport = { source: ErrorSource; message: string; stack?: string | null; path?: string | null; digest?: string | null; userId?: string | null; quiet?: boolean };
 
 // FNV-1a 32bit — 같은 오류를 한 행으로 합치는 열쇠
 function hash(s: string): string {
@@ -63,7 +63,7 @@ export function report(e: ErrorReport): void {
         p_source: e.source, p_digest: digest, p_message: message, p_stack: e.stack?.slice(0, 4000) ?? null, p_path: path, p_user: e.userId ?? null,
       });
     } catch { /* 키 없음·표 없음·DB 정지 — 알림은 계속 */ }
-    if (e.source !== "csp" && shouldNotify(`${e.source}:${digest}`)) {
+    if (e.source !== "csp" && !e.quiet && shouldNotify(`${e.source}:${digest}`)) {
       await notifyOps(`[TOMO ${e.source === "server" ? "서버" : "브라우저"} 오류] ${path ?? ""}\n${message.slice(0, 500)}\nref ${digest}\n${SITE_URL}/admin/errors`);
     }
   })().catch(() => {});

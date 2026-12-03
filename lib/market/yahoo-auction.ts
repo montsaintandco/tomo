@@ -3,7 +3,7 @@
 // 주의: 사이트 구조 변경에 취약 — 실패는 호출부에서 빈 결과 처리
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { fetchWithRetry } from "./http";
+import { fetchWithRetry, httpError } from "./http";
 import type { SearchFilters, MarketItem, MarketItemDetail } from "./types";
 import { unbuyableReason, UNBUYABLE_AUCTION } from "../unbuyable";
 
@@ -14,7 +14,7 @@ async function fetchHtml(url: string): Promise<string> {
     headers: { "User-Agent": UA, "Accept-Language": "ja-JP,ja;q=0.9", Accept: "text/html,application/xhtml+xml" },
     next: { revalidate: 120 },
   });
-  if (!res.ok) throw new Error(`Yahoo Auction ${res.status}`);
+  if (!res.ok) throw await httpError("Yahoo Auction", res);
   return res.text();
 }
 

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // 2026-12-03 사고: 운영에서 야후 상세를 못 읽으면 조용히 404 화면이 됐다. 일시 오류와 「없는 상품」을 가르고, 일시 오류는 기록한다.
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
 const fetchWithRetry = vi.fn();
-vi.mock("../../lib/market/http", () => ({ fetchWithRetry: (...a: unknown[]) => fetchWithRetry(...a) }));
+vi.mock("../../lib/market/http", async (orig) => ({ ...(await orig<object>()), fetchWithRetry: (...a: unknown[]) => fetchWithRetry(...a) }));
 const report = vi.fn();
 vi.mock("../../lib/observe", () => ({ report: (...a: unknown[]) => report(...a) }));
 
@@ -26,15 +26,17 @@ describe("상세 실패 종류", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
-  it("마켓 404 는 없는 상품(기록 안 함)", async () => {
-    fetchWithRetry.mockResolvedValue(html("", 404));
+  it("마켓 404 는 없는 상품(조용히 기록, 본문 단서 포함)", async () => {
+    fetchWithRetry.mockResolvedValue(html("<html><title>ページが見つかりません</title></html>", 404));
     expect(await loadItemResult("yahoo_flea", "z738546624")).toEqual({ item: null, gone: true });
-    expect(report).not.toHaveBeenCalled();
+    expect(report.mock.calls[0][0]).toMatchObject({ quiet: true });
+    expect(String(report.mock.calls[0][0].message)).toContain("ページが見つかりません");
   });
 
   it("차단 화면·403·네트워크 오류는 일시 오류 + 기록(제목 단서 포함)", async () => {
     fetchWithRetry.mockResolvedValue(html("<html><title>Access Denied</title></html>"));
     expect(await loadItemResult("yahoo_flea", "z1234567")).toEqual({ item: null, gone: false });
+    expect(report.mock.calls[0][0]).toMatchObject({ quiet: false });
     expect(String(report.mock.calls[0][0].message)).toContain("Access Denied");
 
     fetchWithRetry.mockResolvedValue(html("", 403));
@@ -47,6 +49,7 @@ describe("상세 실패 종류", () => {
 
   it("판정 문구", () => {
     expect(isGoneError("Mercari API 404")).toBe(true);
+    expect(isGoneError("Yahoo Flea 404 (len 35000, title x)")).toBe(true);
     expect(isGoneError("상품 정보를 찾을 수 없어요 (삭제됐을 수 있어요)")).toBe(true);
     expect(isGoneError("Yahoo Flea 403")).toBe(false);
     expect(isGoneError("This operation was aborted")).toBe(false);
