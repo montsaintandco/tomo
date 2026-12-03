@@ -7,6 +7,8 @@ import { t, type Lang } from "@/lib/i18n";
 import Link from "next/link";
 
 type Mode = "signin" | "signup";
+// 이메일 가입 스위치. 메일 서버(SMTP) 붙이면 NEXT_PUBLIC_EMAIL_SIGNUP=1 + DB 훅 해제(supabase/migrations 0060 하단). 로그인은 항상 열림
+const emailSignup = process.env.NEXT_PUBLIC_EMAIL_SIGNUP === "1";
 
 export default function LoginForm({ lang }: { lang: Lang }) {
   const sp = useSearchParams();
@@ -118,6 +120,9 @@ export default function LoginForm({ lang }: { lang: Lang }) {
           </button>
         ))}
       </div>
+      {mode === "signup" && !emailSignup ? (
+        <p role="status" className="rounded-card bg-accent-tint px-4 py-3 text-center text-[13px] font-bold leading-relaxed text-accent-ink">{t(lang, "auth.googleOnly")}</p>
+      ) : (
       <form onSubmit={submit} className="flex flex-col gap-3">
         <label htmlFor="auth-email" className="-mb-1.5 px-1 text-[13px] font-bold text-ink">{t(lang, "auth.email")}</label>
         <input id="auth-email" className="rounded-full bg-white px-4 py-3 text-base shadow-soft placeholder:text-ink-soft" type="email" autoComplete="email"
@@ -135,12 +140,14 @@ export default function LoginForm({ lang }: { lang: Lang }) {
         <button disabled={busy} className="btn bg-tomo-coral-deep py-3 text-sm text-white">
           {busy ? t(lang, "auth.wait") : mode === "signin" ? t(lang, "auth.signin") : t(lang, "auth.signupCta")}
         </button>
-        {error && <p role="alert" className="text-sm text-tomo-rose">{error}</p>}
-        {/* 가입 동의 — 전자상거래·토스 심사 항목 */}
-        <p className="text-center text-[11px] leading-relaxed text-ink-soft">
-          {t(lang, "auth.consent")} <Link href="/terms" className="underline">{t(lang, "footer.terms")}</Link> · <Link href="/privacy" className="underline">{t(lang, "footer.privacy")}</Link>
-        </p>
       </form>
+      )}
+      {/* 오류·동의는 폼 밖 — 구글만 가입일 때도 보여야 한다 */}
+      {error && <p role="alert" className="text-sm text-tomo-rose">{error}</p>}
+      {/* 가입 동의 — 전자상거래·토스 심사 항목 */}
+      <p className="text-center text-[11px] leading-relaxed text-ink-soft">
+        {t(lang, "auth.consent")} <Link href="/terms" className="underline">{t(lang, "footer.terms")}</Link> · <Link href="/privacy" className="underline">{t(lang, "footer.privacy")}</Link>
+      </p>
     </main>
   );
 }
