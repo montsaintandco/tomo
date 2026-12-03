@@ -61,7 +61,9 @@ describe("상세 실패 종류", () => {
     expect(isGoneError("Mercari API 404")).toBe(true);
     expect(isGoneError("Yahoo Flea 404 (len 35000, title x)")).toBe(true);
     expect(isGoneError("상품 정보를 찾을 수 없어요 (삭제됐을 수 있어요)")).toBe(true);
+    expect(isGoneError("Mercari API 400")).toBe(true);
     expect(isGoneError("Yahoo Flea 403")).toBe(false);
+    expect(isGoneError("Yahoo Flea 429 (x)")).toBe(false);
     expect(isGoneError("This operation was aborted")).toBe(false);
   });
 });

@@ -9,9 +9,9 @@ import { parseMarketUrl } from "@/lib/market/url";
 import { isMarketImageUrl } from "@/lib/url-guard";
 import { report } from "@/lib/observe";
 
-// 마켓이 「없다」고 답한 실패(삭제·종료·잘못된 번호) — 그 밖(차단·시간 초과·형식 변경)은 일시 오류
+// 마켓이 「없다」고 답한 실패(삭제·종료·잘못된 번호, 400 = 메루카리 Shops 번호처럼 못 읽는 번호) — 그 밖(차단·시간 초과·형식 변경)은 일시 오류
 export function isGoneError(msg: string): boolean {
-  return / 404\b|찾을 수 없어요|잘못된 상품 번호/.test(msg);
+  return / 40[04]\b|찾을 수 없어요|잘못된 상품 번호/.test(msg);
 }
 
 // 상세 읽기 + 실패 종류. 일시 오류는 error_events 에 남긴다(2026-12-03 야후 상세가 조용히 404 화면으로 바뀐 사고 — 기록이 없어 원인을 못 봤다)
