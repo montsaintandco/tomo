@@ -567,3 +567,82 @@ lookup key 이름의 `2900`
 | 1 | 새 사이트 DB 시작점 | ⭐ 운영 스키마 스냅샷(함수·표·정책 정의, 데이터·비밀 없음)을 기준으로 쓰고, 그 뒤 마이그레이션만 재생. 지금 방식(전부 재생)은 함수 70개가 다르고 78개가 없다 |
 | 2 | 고객사 페이지의 `__SITES__` 목록 | ⭐ 그 사이트 자기 행만 내보낸다(R4 에 넣음). 에어쉽·요루 출력은 그대로 |
 | 3 | R4 를 앞당길까 | ⭐ 앞당긴다(R2·R3 과 나란히) |
+
+## R4 결과 (2026-12-03)
+
+에어쉽 커밋 `f0224147`(`migrate-vercel`). 운영 DB·`sites` 행은 바꾸지 않았다(스위치·프리셋은 코드 기본값). 절차서는 에어쉽 `docs/new-site-deploy.md` 3-4절.
+
+### 스위치와 기본값
+
+| 스위치 | 에어쉽 | 요루 | `tenant` | 꺼지면 |
+|---|---|---|---|---|
+| `blog` | 켜짐 | 켜짐 | 꺼짐 | `/blog`·`/blog/*`·`/rss.xml` 404, 푸터·「읽어 보면 좋은 글」 숨김 |
+| `faq` | 켜짐 | 켜짐 | 꺼짐 | `/faq` 404, 푸터 링크 숨김 |
+| `llmsTxt` | 켜짐 | 켜짐 | 꺼짐 | `/llms.txt` 404 |
+| `membership` | 켜짐 | 켜짐 | 꺼짐 | 화면·`/api/membership/*`·`/api/stripe/membership` 404, 메뉴·카드·탭 숨김 |
+| `auction` | 켜짐 | 켜짐 | 꺼짐 | `/auction/bids`·`/api/auction/my-live`·`seller-cancels`·`evidence` 404, 입찰 패널·창 숨김 |
+| `negotiation` | 켜짐 | 켜짐 | 꺼짐 | `/negotiate`·`/api/negotiation-notify`·`/api/negotiation/track` 404, 협상 버튼·메뉴 숨김 |
+
+- 요루: 코드로 확인했다. 블로그·FAQ·rss 경로는 열려 있고(푸터 링크만 숨김), llms.txt 는 요루용 본문, 멤버십·경매·협상 메뉴도 열려 있다. 그래서 전부 켜짐이다.
+- 정본 `src/lib/site-features.ts`. 덮어쓰기는 `sites.config.features`. 에어쉽·요루는 칸이 없어 `__SITE__` 출력이 그대로다.
+- 서버 가드는 `server.ts` 에서 라우터 전에 돈다. 결제 웹훅·크론·어드민은 닫지 않는다.
+- 추천 보상·웰컴 바우처 표시·`bankSms`·`jpContent`·주제 랜딩 스위치는 만들지 않았다. `tenant` 는 `flagship:false` 라 이미 요루와 같은 「몰」 규칙을 탄다(사이트맵·색인은 포지션 페이지만, 푸터 카테고리·주제 숨김, org schema 는 자기 이름).
+
+### `tenant` 프리셋
+
+- 회사 정보·고객센터 메일 빈 값, SNS·카카오 없음(푸터·sameAs 에 안 나옴), 네이버 인증 없음, 스위치 전부 꺼짐.
+- 그대로 물려받는 것: 상담원 그림(에어리)·공유 이미지·탭 아이콘. `icons` 칸을 넣으면 바뀐다.
+- head 제목·설명·JSON-LD: 이미 `isMall()` 경로(사전 치환·몰 org schema)라 시험 사이트의 로그인·가입·장바구니·결제·요금·약관 일부 페이지에서 0건이다.
+
+### `window.__SITES__`
+
+- 용도(코드 확인): 브라우저에서는 어드민만 쓴다(「보는 사이트」 `admin-site.ts`, 주문 배지 `BrandTag.tsx`·`admin/route.tsx`). `siteForHost`·Turnstile 허용 도메인은 서버 캐시 목록을 쓴다. 에어쉽·요루가 브라우저에서 서로를 알아야 하는 기능은 어드민 사이트 전환뿐이다.
+- 처리: `tenant` 사이트는 자기 행만 내보낸다. 에어쉽·요루는 전체 목록 그대로. 고객사 어드민은 자기 사이트만 보면 되므로 로그인 뒤 따로 받는 경로는 만들지 않았다.
+
+### 시작 검사
+
+- `tenant` 만 검사한다: 회사 정보 5칸(본사이트 사업자번호면 실패), `config.email`, `config.stripe.displayName`, env `RESEND_FROM`, env `DEFAULT_SITE_KEY` = 자기 키, 약관 본문(R6 전이라 항상 「없음」).
+- 하나라도 빠지면 `/signup`·`/api/checkout/*`·`/api/orders/pay-upfront`·Stripe 결제창·충전·앱 결제·멤버십 API 를 503 으로 닫는다. 로그인·웹훅·환불·어드민은 열어 둔다.
+- 표시: 서버 로그 `[site-setup]`(사이트마다 한 번), 어드민 홈 상태 띠 맨 앞 「사이트 설정 미완료 — 가입·결제 닫힘」, 브라우저 `window.__SITE_CLOSED__`.
+
+### 금지 문자열(Testmall = `tenant`)
+
+| | 전(R1 뒤 최신 코드) | 후 |
+|---|---|---|
+| 고객 눈에 보이는 글 | 557 | **170** |
+| 페이지 | 435 | 48 |
+| 서버 글 | 122 | 122 |
+| 빌드 묶음(느슨한 지표) | 1,512 + 1,855 | 같음(늘지 않음) |
+
+- R1 의 563 은 그 뒤 다른 커밋으로 557 이 됐다. 줄어든 것 387건(목표 약 320).
+- 문자열별(후): AirShip 100, 에어쉽 30, airship.click 21, 에어리 15, 몽상앤코 3, 富里 1, 요루 0.
+
+| 남은 출처 | 건수 | 트랙 |
+|---|---|---|
+| AI 상담 프롬프트 3언어 | 75 | R3 |
+| 메일 6종 | 38 | R3 |
+| 결제창(설정 없을 때 상수) | 9 | R3(또는 `config.stripe`) |
+| `/mercari` 11, `/calculator` 6, `/tracking` 6, `/guide`·`/forwarding`·`/china`·`/korea` 각 3, `/support` 1 | 36 | R5(사전 문구) |
+| `/terms` 5, `/refund` 4 | 9 | R6 |
+| `/news` 2 | 2 | 로컬에 DB 가 없어 500 화면. 실제 원인은 시험 못 함 |
+| `/about` 富里 1 | 1 | 센터 주소 코드 기본값(`center_addresses`) |
+
+### 불변 증명
+
+- 에어쉽·요루 33경로씩 66개를 바꾸기 전 빌드(`a0ca904e`)와 바꾼 뒤 빌드로 받아 비교했다(`compare-dumps.mjs`). 다른 것은 두 홈뿐이다. 홈의 차이는 SSR 시각 값(`at:`) 한 곳이고 길이·boot 스크립트·푸터가 같다.
+- `npm run check` 261개 전부 통과(rebase 뒤). 새 검사 `site-features.check.ts`: `tenant` 에서 멤버십·경매·협상 API 8개가 404 `feature_off`, 가입·결제 6경로 503. 에어쉽·요루는 같은 경로가 전부 통과.
+- GitHub Actions: `checks` #10 초록(자체 점검 261개 통과), `forbidden-strings` 171건(페이지 49 + 서버 글 122, 로컬보다 1건 많음 — CI 빌드와 rebase 뒤 코드 차이, 원인 미조사). `server-image` 는 #167(이 커밋)이 다음 푸시 때문에 취소됐고, 이 커밋을 포함한 #168(`ab544a1`) 이 초록이다.
+- 운영(배포 뒤, `lang=` 없이): 운영 첫 화면 번들에 새 코드(`__SITE_CLOSED__`)가 들어 있다. `airship.click`·`yoru.help` 의 `/blog`·`/faq`·`/membership`·`/auction/bids`·`/negotiate`·`/llms.txt`·`/rss.xml`·`/signup` 은 배포 전과 같이 200, 바이트 수도 같다. `/api/membership/quote`·`/api/auction/my-live`·`/api/negotiation/track` 은 전과 같이 401(인증 필요 = 가드 통과).
+- 빌드 서버 실측: `testmall.example` 에서 멤버십·경매·협상 API 404, `/api/checkout/pay`·`/signup` 503, `/blog`·`/llms.txt` 404. 같은 서버의 `airship.click`·`yoru.help` 는 가드를 지나 핸들러까지 간다(로컬 DB 없음이라 500·401).
+
+### 보류한 것
+
+- **브라우저가 Supabase 를 바로 부르는 돈 경로는 못 막았다.** 입찰(`create_auction_bid`·`raise_auction_bid`·`set_auction_bid_*`), 협상(`negotiation_requests` insert·`nego_deposit_hold`·`nego_deposit_bank_request`), 가입(`auth.signUp`). 화면 진입점만 숨겼다. 막으려면 DB 쪽 가드(마이그레이션)가 필요하다. 운영 DB 변경 금지라 하지 않았다. 새 고객사 DB 용 절차(가입 끄기, `revoke execute`, insert 정책 삭제)를 절차서 3-4에 적었다. 리허설로 검증하지 않았다.
+- 요루 SNS·`__SITES__`·블로그는 그대로 뒀다(지금 동작).
+
+### R3 이 알아야 할 것
+
+- `tenant` 사이트는 `site().social` 이 빈 값이다. 메일의 카카오 링크(`kakaoChannelFriend()`)는 빈 칸이면 `/friend` 가 된다. 메일 본문을 바꿀 때 빈 칸이면 문단을 빼야 한다.
+- 남은 서버 글 122건이 전부 R3 몫이다. 결제창 9건은 `config.stripe` 를 넣으면 사라지지만, 시작 검사가 `stripe.displayName` 을 필수로 보므로 R3 에서는 상수 기본값만 고치면 된다.
+- `tenant` 는 `flagship:false` 라 `isMall()` 이 참이다. 요루용 분기(`preset === "luxury"`)와 섞지 말 것. `mall-copy.ts` 의 에어리 치환은 `luxury` 가 아니면 「상담원」이다.
+- 금지 문자열 검사의 Testmall 은 이제 `tenant` 프리셋이다. 기준선은 170건.
