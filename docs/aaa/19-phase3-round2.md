@@ -783,7 +783,6 @@ lookup key 이름의 `2900`
 
 - 줄어든 39건 = 코드 처리 31 + 검사 허용 목록(CSS 클래스) 8. 원인 불명 0.
 - 빌드 묶음(느슨한 지표): 공개 1,535→1,493, 서버 1,885→1,857. 항목별로는 `エアシップ`·`몽상앤코` 칸이 1~2건 늘었다 — `mall-copy.ts` 치환 정규식 글자다.
-- GitHub Actions 결과는 아래 「운영 확인」에 적는다.
 
 ### 에어쉽·요루 불변 증명
 
@@ -792,6 +791,11 @@ lookup key 이름의 `2900`
 - `npm run check` 264개 전부 통과(rebase 뒤 재실행). `localized-head.check` 는 head 시험 장치에 `mall-copy` 실모듈을 넣고, 푸터 정규식이 `linkOn("/korea") &&` 를 허용하게 고쳤다(에어쉽 결과 같음).
 - 바꾼 화면 코드(헤더·하단 탭·푸터·가이드·회사 소개·홈 배너)는 `linkOn` 이 에어쉽·요루에서 항상 참이라 같은 배열이 나온다.
 
+### 운영 확인(배포 뒤, `lang=` 없이)
+
+- GitHub Actions: `checks` #16 초록(자체 점검 264개 통과), `forbidden-strings` **9건**(로컬과 같다, 페이지 9 = `/terms` 5·`/refund` 4, 서버 글 0, `/` 0·`/estimate` 0). `server-image` #173 초록.
+- 운영 첫 화면 번들(`/assets/index-BulTXADB.js`)에 새 코드(`centers.cn`)가 들어 있다(airship.click·yoru.help 둘 다).
+- 13쪽 × 2사이트(`/`·`/calculator`·`/tracking`·`/mercari`·`/china`·`/korea`·`/forwarding`·`/support`·`/guide`·`/about`·`/news`·`/estimate`·`/terms`)를 배포 전후로 받았다. 전부 200, 제목·「에어쉽/AirShip」 개수·「요루/YORU」 개수가 전과 같다. 바이트 수도 같다 — 홈 2개(실시간 상품)와 요루 `/korea`(-1,739바이트, 3회 다시 받아도 같은 값)만 다르다. `/korea` loader 는 실시간 한국 상품 줄(`getKrRails`)·배너를 싣고, 로컬 같은 조건 비교(데이터 없음)에서는 요루 `/korea` 가 전후 같았다. 그래서 데이터 차이로 판단했다(추정, 전 본문은 저장하지 않았다). 502 는 없었다.
 ### 보류한 것
 
 - **센터 사진 파일명** `images/airship-shenzhen-center.webp`: cn 을 켠 고객사의 `/forwarding` 에 2건 남는다(사진도 에어쉽 센터). 파일 복사·교체는 그 고객사가 cn 을 켤 때.
