@@ -811,3 +811,84 @@ lookup key 이름의 `2900`
 - 키 덮어쓰기(`copy`)는 약관 본문에 쓰지 말 것 — 사전 키가 아니고, 본문 내용 책임은 고객사 표에 둔다.
 - 시작 검사 `siteSetupIssues` 의 `legal` 항목(지금 항상 「없음」)을 `site_documents` 3종 존재로 바꾸면 가입·결제가 열린다.
 - 홈 SSR 의 실시간 상품 제목 때문에 CI 의 「YORU·요루」가 0~n건 흔들릴 수 있다. 0건 강제(`--strict`)를 켜기 전에 홈 상품 영역을 검사에서 빼는 규칙이 필요하다.
+## R6 결과 (2026-12-03)
+
+에어쉽 커밋 `ae4a6edc`(`migrate-vercel`). 운영 DB 에 새 표 `site_documents` 를 만들었다(추가만, 행 0건). `sites` 행·기존 표·함수·정책은 바꾸지 않았다. `worker/`·`ai/guard.ts` 무변경. 절차서 에어쉽 `docs/new-site-deploy.md` 3-7절.
+
+### 표 `site_documents`(마이그레이션 `20261204090000`, 되돌리기 `.down.sql`)
+
+| 칸 | 내용 |
+|---|---|
+| `site_key` | `sites(key)` 참조 |
+| `kind` | `terms`·`privacy`·`refund`·`tokushoho` |
+| `lang` | ko·en·ja |
+| `title`·`body` | 제목·마크다운 본문(빈 값 불가, 본문 20만 자까지) |
+| `version`·`effective_at`·`published` | 버전·시행일·게시 여부. 고유 (사이트, 종류, 언어, 버전) |
+| `published_at`·`updated_by`·`updated_at` | 처음 게시 시각·고친 사람·시각(트리거가 넣는다) |
+
+- 현재 게시본 = 게시됐고 시행일이 지난 것 중 가장 큰 버전. 조회 인덱스 `site_documents_current_idx`(게시본만).
+- 한 번 게시한 버전은 본문·제목·시행일·버전을 고칠 수 없고 지울 수 없다(트리거 `_site_documents_guard`). 게시 내리기만 된다.
+- RLS: 게시본은 anon·authenticated 읽기. 초안 읽기·쓰기는 `has_role admin`. anon 쓰기는 권한 오류.
+- 特商法(`tokushoho`)은 종류에 넣었다. `tenant` 의 `/ja/tokushoho` 표는 에어쉽 한국 구매대행 요금·연락처를 쓰므로 고객사 본문으로 바꾼다. 가입·결제 필수 문서는 아니다.
+
+### 화면
+
+| 경로 | 에어쉽·요루 | `tenant` 게시본 있음 | `tenant` 게시본 없음 |
+|---|---|---|---|
+| `/terms`·`/privacy`·`/refund` | 코드 본문(그대로) | 요청 언어 게시본, 없으면 ko 게시본 + 한국어면 사업자 정보 표 | 「준비 중」(200, noindex) |
+| `/ja/tokushoho` | 코드 표(그대로) | 일본어 게시본 | 「준비 중」 |
+
+- 렌더 `lib/doc-markdown.ts`(서버 전용): 원시 HTML 은 글자로, 링크는 `https:`·`mailto:`·`tel:`·사이트 안 경로만, 그림은 대체 글자만. 본문에 `copy`·치환을 하지 않는다. head 제목·설명은 `siteCopy`.
+- 서버(`server.ts`)는 `tenant` 요청일 때만 그 사이트 게시본을 1분 캐시에 싣는다. 에어쉽·요루는 DB 를 더 읽지 않는다. 못 읽으면 지난 캐시, 처음부터 못 읽으면 닫힘.
+- 가입·결제 동의 문구: 결제 화면(`CheckoutSections`·`PaySummary`·`BuyNowSheet`)이 `/terms`·`/refund` 를 가리킨다. 그래서 `tenant` 는 게시본을 가리킨다. 가입 화면에는 약관 링크·동의 기록이 없다.
+- 동의 기록: `shipments.terms_agreed`(참거짓)와 `auction_terms_consents.terms_v`(경매 전용 번호)만 있다. 약관 버전을 동의 기록에 묶는 구조는 없다(보고만).
+
+### 시작 검사·어드민·서식
+
+- `siteSetupIssues` 의 `legal` = ko 약관·개인정보·환불 게시본 3종. 단위 검사(`site-features.check`): 2종·다른 언어·시행일 전·게시 전이면 닫힘, 3종 + 다른 필수 설정이면 가입·결제 6경로 열림, 필수 설정 하나 빠지면 닫힘, 에어쉽·요루는 대상 아님.
+- 어드민 `/admin/site-documents`(메뉴 콘텐츠 › 약관·정책 문서, 메뉴 권한 관례): 사이트 선택(`tenant` 만 편집, 에어쉽·요루는 「이 사이트는 코드 본문을 씁니다」), 종류·언어·제목·본문·시행일, 미리보기(서버 함수, 화면과 같은 변환), 초안 저장·저장하고 게시·게시 내리기·「이 본문으로 새 버전」, 필수 문서 상태 띠. `{{`·`[선택` 이 남으면 게시를 막는다.
+- 초안 서식 `docs/templates/`: `terms-template.md`·`refund-template.md`·`privacy-template.md`·`README.md`. 회사·수수료·기한·센터·수탁자 등은 `{{…}}` 빈칸. 가격협상·경매·멤버십·바우처·배송대행·앱·사진 검색·분석 도구는 `[선택: …]` 블록. 사이트에 자동 적용되지 않는다. 금지 문자열 0건.
+
+### 금지 문자열(Testmall = `tenant`)
+
+| | 전(R5 뒤) | 후(로컬) | 후(CI `checks` #19) |
+|---|---|---|---|
+| 고객 눈에 보이는 글 | 9(`/terms` 5·`/refund` 4) | **0** | **0** |
+| 초안 서식 | — | 0 | 0 |
+
+- Testmall 문서 4종은 env `TEST_SITE_DOCUMENTS`(`scripts/forbidden/testmall-documents.json`)로만 준다. 운영 DB 에 Testmall 행을 넣지 않았다. 원시 `<script>` 를 넣어 글자로 나오는 것도 확인했다.
+- 검사 대상에 `/ja/tokushoho` 를 더했다(34쪽).
+- 홈 실시간 상품 제외 규칙(`stripLiveFeed`): `/` 에서 상품 상세로 가는 카드 링크(`…/mercari|auction/item/…`)와 SSR 데이터의 상품 제목 칸(`name`·`nameKo`·`title`·`titleKo`)을 빼고 센다. 홈의 문구·`__SITE__`·JSON-LD 는 그대로 센다.
+- 엄격 모드: `checks.yml` 의 `forbidden-strings` 가 `--strict` 로 돈다. 1건이라도 있으면 그 작업만 실패 표시(작업 단위 `continue-on-error`). 배포 `server-image` 는 별도 워크플로라 막지 않는다. #19 는 0건이라 초록.
+
+### 에어쉽·요루 불변 증명
+
+- 34쪽 × 2사이트 전후 HTML(`9ce9f7b7` 빌드 vs 최종 빌드, `compare-dumps.mjs`): 다른 것은 두 홈(SSR 시각 `at:`)과 약관 4쪽(`/terms`·`/privacy`·`/refund`·`/ja/tokushoho`)이다. 약관 4쪽의 차이는 새 공용 묶음 파일(`SiteDocumentPage-*.js`) 미리받기 줄 1개와 라우터 미리받기 목록 1칸뿐이다. 그 둘을 빼면 바이트가 같다(head·본문·`__SITE__` 동일).
+- 미리받기 줄을 없애려고 `LegalPage.tsx` 재수출을 시험했다. Rollup 이 순환 묶음 경고를 내고 줄도 안 없어져 되돌렸다. 미리보기를 서버 함수로 돌려 `/blog` 의 `marked` 묶음 분리는 없앴다.
+- `npm run check` 266개 전부 통과(rebase 뒤). `site-text.check`·`site-copy.check` 그대로 통과. 새 검사 `site-documents.check`(XSS 16가지·정상 마크다운·게시본 고르기·시험 env·라우트 분기).
+- GitHub Actions: `checks` #19·`server-image` #176 초록.
+
+### 운영 적용·확인
+
+- 되돌림 리허설(운영, 대시보드): 마이그레이션 전체를 DO 블록에 넣고 예외로 되돌렸다. 결과 `REHEARSAL_OK anon_sees=1 draft_deleted=1 edit-blocked delete-blocked dup-blocked fk-blocked`. 뒤에 표·함수 0개 확인.
+- 로컬 리허설: `scripts/rehearsal/replay.mjs` 재생 345개 중 340개 적용(실패 5개는 R1 이 아는 것 그대로). 새 파일 충돌 없음. `supabase/tests/site_documents.rollback-test.sql` 14개 통과(관리자 쓰기·회원/익명 거절·게시본 고정·중복·제약).
+- 운영 적용(대시보드, `begin … commit`): 성공. 표 행 0, RLS 켜짐, 정책 5개, 권한 anon SELECT·authenticated SELECT/INSERT/UPDATE/DELETE, 트리거 1개. 익명 REST 읽기 `[]` 200, 익명 쓰기 401(권한 오류).
+- `supabase_migrations.schema_migrations` 에는 기록하지 않았다. 마지막 기록이 `20261121100000` 이고 12월 마이그레이션은 아무것도 기록돼 있지 않다(지금 관례).
+- 운영 화면(배포 뒤, `lang=` 없이 curl): airship.click·yoru.help 의 `/terms`·`/privacy`·`/refund`·`/ja/tokushoho` 8쪽 전부 200. 배포 전과 비교해 자산 해시·미리받기 줄·Cloudflare 메일 가림 값을 빼면 같다. 보이는 글자는 8쪽 모두 같다.
+- 어드민 `/admin/site-documents` 운영에서 열림(저장 안 함). 사이트 목록은 에어쉽·요루뿐이라 「코드 본문」 안내만 나온다.
+
+### 보류한 것
+
+- `tenant` 사이트의 실제 편집·게시 흐름(어드민 화면에서 저장→게시→화면 반영)은 운영에 `tenant` 사이트가 없어 브라우저로 돌려 보지 못했다. DB 규칙은 로컬·운영 리허설로, 화면 렌더는 Testmall env 로만 확인했다.
+- 약관 버전을 동의 기록에 묶는 것(가입 동의 기록 자체가 없음).
+- 사이트별 기본 언어 칸이 없어 기본 언어는 전역 ko 다.
+- 수수료 설정을 바꾸면 「약관 본문 확인」 경고를 띄우는 것(C.3 규칙 3)은 R10 에서 한다.
+- 어드민 안내 문구 「에어쉽 의」 띄어쓰기(사소, 다음 커밋 때).
+
+### 남은 트랙이 알아야 할 것
+
+- R2(도메인 호출): 이 트랙은 크론·함수를 건드리지 않았다. 새 표는 트리거 1개뿐이고 외부 호출이 없다.
+- R7(거래처 목록)·R8(Stripe 가격 id): 겹치는 파일 없음. `server.ts` 의 사이트 처리 줄(`ensureSiteDocs`)만 바뀌었다.
+- R9·R10(돈): 약관 본문의 수수료 숫자는 고객사 원문이라 자동으로 안 바뀐다. R10 이 수수료 설정을 만들면 C.3 규칙 3(어드민 경고)을 넣는다. `docs/templates` 의 `{{구매대행 수수료}}` 빈칸도 그 설정과 맞춰 안내한다.
+- R11(실제 시험 사이트): `sites.preset` DB 제약이 `airship`·`luxury` 만 받아 `tenant` 행을 못 넣는다. 제약을 넓히는 마이그레이션이 먼저다. 새 DB 에 `20261204090000` 이 들어갔는지 보고, 3-7 절차로 문서 3종을 게시한다.
+- 금지 문자열 검사가 엄격 모드다. 새 화면·문구에 이름이 들어가면 `forbidden-strings` 작업이 빨갛게 된다(배포는 안 막힌다).
