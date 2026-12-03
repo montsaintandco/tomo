@@ -479,3 +479,91 @@ lookup key 이름의 `2900`
 - `request_voucher_refund` 는 보안 담당이 동적 교체한 상태다. 원문 대조는 파일이 아니라 운영 정의(`functions.sql`) 기준으로 한다.
 - 검사 실패 1건(`support-ai`)이 남아 있어 `checks` 워크플로는 빨간색이다. 고치면 초록이 된다. 그 뒤에 배포 관문으로 올릴지 정한다(제안: 1주 초록 유지 뒤 `server-image` 의 `needs` 로).
 - 리허설(G1)에서 시드 `JP:air` 를 덮어써야 운영과 같은 견적이 나온다.
+
+## R1 결과 (2026-12-03)
+
+에어쉽 커밋 `a0ca904e`(`migrate-vercel`). 운영 DB·설정은 읽지도 바꾸지도 않았다(리허설은 이 PC 의 로컬 Postgres). `npm run check` 259개 전부 통과.
+
+### 로컬 DB 리허설(R1-1)
+
+- 이 PC 에 Docker·psql·supabase CLI 가 없다. 관리자 권한 없이 휴대용 Postgres 17(npm `@embedded-postgres/windows-x64` 의 바이너리, 40MB)을 세션 임시 폴더에서 띄웠다.
+- 장치: 에어쉽 `scripts/rehearsal/`(`replay.mjs`·Supabase 기본 요소 스텁·가짜 `pg_cron`·`pg_net`·사전 시드·post). 사용법은 `docs/new-site-deploy.md` 3-2절.
+- 날것 재생(사전 준비 없음): 340개 중 310개 적용, 30개 실패.
+
+| 멈춘 곳 | 원인 | 푼 방법 |
+|---|---|---|
+| `cron.schedule` 쓰는 9개(첫 `20260919100000`) | Supabase 가 켜 두는 `pg_cron`·`pg_net` 없음 | 스텁에서 두 확장을 먼저 켠다(새 프로젝트도 대시보드에서 먼저 켠다) |
+| `20261002090000` | 예상대로 mellowdazzle·pjw8203 2계정과 `integration_secrets(web_push)` 행이 없음 | 사전 시드(가짜 계정 2·빈 행) → 끝난 뒤 정리 |
+| `20261116150000` | 크론 `seo_indexnow_daily`(문서 SQL 로 등록) 없음 | 자리표시 작업 사전 시드 |
+| 14개 파일(`ds_money`·멤버십 3개·`card_topup` 2개·경매 2개 등) | 그 시점 운영 본문 md5 를 단언하는 사전 점검 | 점검 전용 DO 블록만 빼고 다시 적용. 파일은 그대로 |
+| 나머지 | 위의 연쇄 | 위로 해결 |
+
+- 사전 준비 뒤: **335/340**. 남는 멈춤 5개(풀지 않음).
+
+| 파일 | 이유 | 영향 |
+|---|---|---|
+| `20260925003500_ds_outbound` | 작업 블록 안에서 운영 본문 md5 확인 뒤 글자 치환. 레포 정의 18개가 그때 운영 본문과 다르다 | 드롭쉬핑 출고 가드 없음. `004000`·`004100` 연쇄 실패(`ds_*` 76개 없음) |
+| `20261008110000_alimtalk_refund_all` | 같은 방식(`admin_refund_order`) | 전액 환불 알림톡 이벤트 이름이 옛 값 |
+| `20261203103000_function_grants_rate_guard` | 같은 방식(30개 함수에 `_rate_guard` 삽입, 첫 멈춤 `redeem_coupon`) | 호출 한도·권한 회수 없음 |
+
+- 시드 뒤 덮어쓰기: `JP:air` 175구간을 기준선 값으로(1kg ¥1,524 확인).
+- 돈 규칙 대조(기준선 `functions-md5.tsv` 563개): 같음 415, 다름 70, 없음 78.
+  - **운영 본문 일부가 CRLF 줄바꿈이다.** `_bid_deposit_krw` 는 글자가 같은데 md5 가 달랐다. 본문 줄바꿈만 CRLF 로 바꾸면 운영 md5 와 같다. 이렇게 맞는 함수가 31개다. 대조는 두 md5 를 다 본다.
+  - 돈·외부호출 30개 중 다른 것은 R0 이 아는 3개뿐(`_voucher_charge_bonus`·`request_voucher_refund`·`voucher_charge_pending_alert`).
+  - 다른 70개 중 50개는 위 3개 파일 몫이다. 20개는 원인을 조사하지 않았다. 돈 경로가 섞여 있다: `pay_order_upfront`·`voucher_cash_balance_of`·`voucher_my_balances`·`confirm_voucher_entry`·`admin_refund_shipment`·`admin_mark_shipments_paid`·`_cn_purchase_fee_guard`.
+- 결론: **지금 「새 DB = 마이그레이션 순서대로」는 운영과 같은 DB 를 못 만든다.** 파일을 안 고치는 원칙 안에서는 남은 3개를 풀 수 없다.
+- 새 DB 에 같이 들어가는 다른 사이트 흔적: `sites` 의 airship·jpmall 행, TOMO 연결 시스템 회원 1명(`20261128100000`), `ops_settings.lotos_sender`(富里·S & T), 에어쉽 주소를 부르는 크론 4개·함수 4개. 크론은 24개만 생긴다(운영 41개, 나머지는 `docs/setup-*-cron.sql`).
+
+### 금지 문자열 현황(R1-2)
+
+- 가짜 고객사 Testmall(`testmall.example`, 가짜 회사 정보, 프리셋 `airship` + `flagship:false`)을 서버 env `TEST_SITE_ROWS` 로 넣는 장치를 `brand.ts` 에 더했다. env 가 없으면 사이트 목록이 그대로다.
+- 에어쉽·요루 33경로 전후 비교: 66개 중 64개 같음. 다른 2개는 홈(실시간 상품 피드)이고, 같은 빌드를 두 번 받아도 다르다(`/korea` 도 그렇다).
+- 검사: 에어쉽 `scripts/forbidden-strings.mjs`. CI 는 `checks.yml` 의 `forbidden-strings` 작업(표시 전용).
+- **고객 눈에 보이는 글 563건**(페이지 441 + 서버 글 122). 빌드 묶음 3,367건(느슨한 지표). 출처 파일 383개·1,976건.
+
+| 문자열 | 건수 |
+|---|---|
+| AirShip | 294 |
+| 에어쉽·에어십 | 108 |
+| YORU·요루 | 72 |
+| airship.click | 69 |
+| 에어리 | 15 |
+| 몽상앤코 | 4 |
+| 富里 | 1 |
+
+사업자번호·통신판매번호·대표명·회사 주소·전화·S & T·mellowdazzle·エアシップ 는 보이는 글에서 0건이다(빌드 묶음에는 있다). 허용 목록: `airship.lang`·프리셋 이름 등 내부 식별자.
+
+페이지 흔적의 위치(로컬 HTML 분류, 근사):
+
+| 위치 | 건수 | 내용 |
+|---|---|---|
+| `window.__SITES__` | 192 | 모든 페이지에 다른 사이트(에어쉽·요루) 이름·도메인 목록을 내보낸다 |
+| `<head>` | 57 | 제목·설명의 「에어쉽(AirShip)」(사전 키) |
+| SNS 링크 | 44 | 꼬리말 `@airship_kr` 유튜브·X 등 |
+| JSON-LD | 36 | org schema·FAQPage |
+| 블로그 | 81 | `/blog` 글 목록 본문·데이터 |
+| 그 밖 본문 | 약 50 | FAQ·메루카리·약관 문구, rss 5, llms.txt 2 |
+
+서버 글 122건: AI 상담 프롬프트 3언어 75, 메일 6종 38, 결제창 9(설정 없을 때의 상수 `AirShip`·`airship.click`).
+
+### 트랙별 작업 목록 갱신(R1-3, 건수 많은 순)
+
+| 트랙 | 이 트랙 몫(보이는 글) | 주요 출처 | 끝나면 |
+|---|---|---|---|
+| R4 기능 스위치·`tenant` 프리셋 | 약 320 | `__SITES__` 주입(`brand.ts allSites`·`__root`), SNS 기본값(프리셋), 블로그·rss·llms 끄기 | 563 → 약 240 |
+| R3 AI·메일·결제창·org schema | 약 160 | `support-ai.server.ts`·`ai/guard.ts`·`ChatWidget.tsx`(에어리), `onboarding-mail.ts`·`unpaid-mail.ts`·`campaign-mail.ts`, `stripe-brand.ts` 상수, `org-schema.ts` | 서버 글 0, JSON-LD 0 |
+| R5 사전 덮어쓰기 | 약 90 | `locales/ko·ja·en.json`(533건, 정적 최다), `mall-copy.ts`, 화면 문구 | `<head>`·본문 0 |
+| R6 약관 본문 | 약 15 | `terms`·`refund`·`privacy` | 약관 3쪽 0 |
+| R2 도메인 호출 | 화면 0 | 크론 4·함수 4(리허설 DB) | DB 의 `airship.click` 호출 0 |
+| R7 거래처·R8 Stripe 가격 | 화면 0 | 알림톡 UUID, 가격 id | 변화 없음(코드 지표) |
+
+- 추천 순서(사고 최소 기준): **R4 를 R2·R3 과 같이 앞으로.** `__SITES__` 가 고객사 방문자에게 다른 고객사·에어쉽 도메인을 보여 준다. 건수도 가장 크다. 그다음 R3 → R5 ∥ R6 → R2 → R7 → R8 → R9 → R10.
+- R9·R10(돈) 전에 할 일: 원인 미조사 20개 함수(위)를 운영 정의와 대조한다. 새 DB 돈 함수가 운영과 다르면 「시험 사이트에서 다른 값」 증명이 무의미하다.
+
+### Ren 이 정할 것
+
+| # | 정할 것 | 추천 |
+|---|---|---|
+| 1 | 새 사이트 DB 시작점 | ⭐ 운영 스키마 스냅샷(함수·표·정책 정의, 데이터·비밀 없음)을 기준으로 쓰고, 그 뒤 마이그레이션만 재생. 지금 방식(전부 재생)은 함수 70개가 다르고 78개가 없다 |
+| 2 | 고객사 페이지의 `__SITES__` 목록 | ⭐ 그 사이트 자기 행만 내보낸다(R4 에 넣음). 에어쉽·요루 출력은 그대로 |
+| 3 | R4 를 앞당길까 | ⭐ 앞당긴다(R2·R3 과 나란히) |
