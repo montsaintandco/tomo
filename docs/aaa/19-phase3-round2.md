@@ -646,3 +646,84 @@ lookup key 이름의 `2900`
 - 남은 서버 글 122건이 전부 R3 몫이다. 결제창 9건은 `config.stripe` 를 넣으면 사라지지만, 시작 검사가 `stripe.displayName` 을 필수로 보므로 R3 에서는 상수 기본값만 고치면 된다.
 - `tenant` 는 `flagship:false` 라 `isMall()` 이 참이다. 요루용 분기(`preset === "luxury"`)와 섞지 말 것. `mall-copy.ts` 의 에어리 치환은 `luxury` 가 아니면 「상담원」이다.
 - 금지 문자열 검사의 Testmall 은 이제 `tenant` 프리셋이다. 기준선은 170건.
+
+## R3 결과 (2026-12-03)
+
+에어쉽 커밋 `eb18216c`(서버 글 사이트화, 외부 고객사만 바뀜)·`e7cbdbaa`(요루 표기, 요루만 바뀜) — `migrate-vercel`. 운영 DB·`sites` 행은 바꾸지 않았다. 실제 AI 호출·메일 발송·결제 세션 생성은 하지 않았다. 정본 코드 `src/lib/site-text.ts`, 절차서 에어쉽 `docs/new-site-deploy.md` 3-5절.
+
+### 설정화한 항목
+
+| 글 | 바꾼 방식 | `tenant` 값 |
+|---|---|---|
+| AI 상담 프롬프트(채팅 3언어) | `textBrand()` + `siteText()`. 캐릭터 문장·✈·꺼진 기능 줄·링크를 조건으로 뺀다 | 이름·영문 이름·도메인·운영사 `company.name`·상담원 `config.ai.persona`(기본 상담원/Assistant/アシスタント)·서비스 한 줄 `config.ai.serviceLine`(없으면 `description`) |
+| AI 지식(안내 문구·자동 답변) | 문구마다 `siteText`. 꺼진 기능 키(`guide.auction`·`member*`·`auc*`·`bid*`·`nego*`)·그 경로 답변 제외, 「이 사이트에서 제공하지 않아요」 한 줄. 캐시 키 = 사이트+언어 | 센터 안내 `config.ai.centers`(없으면 코드 문구) |
+| AI 도움 고정부·주제 지식 | 서비스 문장 교체 + `siteText`. 경매 주제·경매 화면 문단 제외 | 같음 |
+| 직원용 AI(답변 초안·분류·통관 안내·결정 요청·판매자 메시지·아침 요약) | 호출부에서 `siteText(프롬프트)`. 내보낸 상수는 그대로(검사가 읽는다) | 초안 인사 「안녕하세요, ○○입니다」 |
+| 채팅 거절 고정 문구(`guard.ts`) | guard.ts 무변경, 호출부(`cleanAiText`·`api/support-ai`)에서 `siteText` | 영문 이름 |
+| 메일 전부 | `sendEmail` → `mailOut`(utm 뒤 `siteText`). 링크·수신거부 주소·본문 브랜드·utm 도메인 | 사이트 주소·메일 |
+| 메일 꼬리말 카카오 | `kakaoContact()` — 채널이 비면 「사이트 채팅으로」 | 문단 대신 채팅 문구 |
+| 결제창(설정 빈 칸) | `tenantStripeDefaults` — 에어쉽 상수가 새지 않게 | 이름 = 사이트 이름, 아이콘 = `<주소><icons.apple 또는 /apple-touch-icon.png>`, 문의처 = 메일 |
+| 수신거부 화면 | `lib/unsubscribe-page.ts` | 사이트 이름·`/profile`·메일 |
+| `/ja/tokushoho` 제목·설명·회원 문구 | getter | 영문 이름, 멤버십 꺼지면 회원 문구 뺌 |
+
+요금 숫자는 `fees-vars` 그대로다(고객사별 요금은 R9·R10).
+
+### 에어쉽·요루 불변 증명
+
+- 렌더 비교(일회성 스크립트, 바꾸기 전 `0b88ef2c` 와 뒤): 에어쉽·요루 각 42개 글이 바이트 동일. 결제창(브랜드·아이콘·태그·안내 3언어)·광고/온보딩 2종/미결제 3종 메일(원문과 보내는 최종본)·AI 상담 프롬프트 3언어 × (비로그인, 로그인+화면)·AI 도움·통관 안내 3언어·거절 문구 3언어·직원용 6종·org schema·特商法·llms.txt·수신거부 완료 화면. 수신거부 오류 화면은 옛 상수를 직접 재구성해 같음을 확인.
+- 상시 검사 `site-text.check.ts`: 에어쉽·요루 AI 상담 프롬프트(지식·보안 규칙 제외)·AI 도움 고정부·메일 5종·수신거부 화면 sha256 고정, `siteText`·`mailOut` 무변경. `tenant` 는 같은 글 + 결제창·직원용 초안·통관·거절·特商法에 금지 문자열 0건.
+- `npm run check` 263개 통과. GitHub Actions `checks` #14·`server-image` #171 초록.
+- 66쪽 전후 HTML(`d2dd5d9c` 빌드 vs 최종 빌드, `compare-dumps.mjs`): 다른 것 4개. 두 홈은 SSR 시각(`at:`)만, 두 sitemap 은 홈 `<lastmod>` 2026-12-01 → 2026-12-03 만 다르다. lastmod 는 파일 커밋 날짜라 요루 커밋이 `routes/index.tsx`(티켓 그림)를 고친 결과다.
+
+### 요루 전 → 후(별도 커밋 `e7cbdbaa`, Ren 「요루 표기 ㄱ」)
+
+| 곳 | 전 | 후 |
+|---|---|---|
+| `/api/unsubscribe` 화면 제목 | 수신거부 - AirShip | 수신거부 - 요루 |
+| 같은 화면 프로필 링크·오류 문의 메일 | `https://airship.click/profile`·`help@airship.click` | `https://yoru.help/profile`·`contact@yoru.help` |
+| `/ja/tokushoho` 제목·설명(메타 포함) | AirShip（エアシップ） | YORU |
+| 같은 쪽 代行手数料 줄 | AirShipメンバーは無料 | YORUメンバーは無料 |
+| 블로그 글 publisher 로고(JSON-LD) | `https://yoru.help/favicon.png`(에어쉽 마크) | `https://yoru.help/yoru-apple-touch-icon.png` |
+| 홈 웰컴 바우처 티켓 그림 로고 | `/favicon.png` | `/yoru-apple-touch-icon.png`(SSR 에 안 나오는 슬라이드라 HTML 비교에는 없음) |
+
+- 회사 칸(몽상앤코)은 그대로. 요루 빌드 전후 비교에서 이 조각 외 차이 없음(조각만 바꾸면 전 = 후).
+- llms.txt 문의 줄은 이미 `contact@yoru.help` 였다(바꿀 것 없음). 요약의 「같은 회사의 에어쉽과 같아요」는 사실 문장이라 두었다.
+- 요루 AI 상담 프롬프트는 여전히 「AirShip 의 에어리」다(이 트랙 조건: 요루 출력 불변). 바꿀지는 I-8.
+
+### 금지 문자열(Testmall = `tenant`)
+
+| | 전(R4 뒤) | 후(로컬) | 후(CI #14) |
+|---|---|---|---|
+| 고객 눈에 보이는 글 | 170 | **48** | 50 |
+| 서버 글(기존 범위: 결제창·메일 6종·AI 상담 3언어) | 122 | 0 | 0 |
+| 서버 글(새로 센 것: AI 도움 3·통관 3·거절 3·직원용 5·수신거부·特商法) | 43 | 0 | 0 |
+| 페이지 | 48 | 48 | 50 |
+
+| 남은 출처 | 건수 | 트랙 |
+|---|---|---|
+| `/mercari` 11, `/calculator` 6, `/tracking` 6, `/guide`·`/forwarding`·`/china`·`/korea` 각 3, `/support` 1 | 36 | R5(사전 문구) |
+| `/terms` 5, `/refund` 4 | 9 | R6 |
+| `/news` 2 | 2 | 로컬 DB 없음 500 화면(원인 미시험) |
+| `/about` 富里 1 | 1 | 센터 주소 기본값(`center_addresses`) |
+| CI 만: `/` 요루 1, `/estimate` 에어쉽 1 | 2 | 원인 미조사(로컬 0) |
+
+### 운영 확인(배포 뒤, `lang=` 없이, `/api/support-ai` 는 부르지 않음)
+
+- airship.click: `/`·`/pricing`·`/guide`·`/fees`·`/mercari`·`/support`·`/terms`·`/ja/tokushoho`·`/llms.txt`·블로그 글 200. `/ja/tokushoho` 제목 「…｜AirShip（エアシップ）」, 블로그 publisher 로고 `/favicon.png`, 수신거부 화면 「AirShip」·`airship.click/profile` — 전과 같다. 배포 전환 중 `/pricing`·`/guide` 502 가 한 번씩 났고 곧바로 3회 연속 200.
+- yoru.help: 수신거부 「요루」·`yoru.help/profile`, `/ja/tokushoho` 「…｜YORU」·「YORUメンバーは無料」(AirShip 0건), 블로그 publisher 로고 `yoru-apple-touch-icon.png`. `/`·`/guide`·`/fees`·`/terms`·`/llms.txt` 200.
+
+### 보류한 것
+
+- 센터 안내를 `ops_settings.center_addresses` 에서 읽는 것(C.1 설계). 대신 글 칸 `config.ai.centers` 를 만들었다. DB 를 읽게 하면 프롬프트 생성이 비동기가 된다.
+- `guard.ts`(보안 담당 파일): 거절 문구는 호출부에서 바꿨다. 답변 링크 허용 도메인 `ALLOWED_LINK_HOSTS` 에 고객사 도메인이 없어 고객사 채팅 답변의 자기 도메인 링크는 지워진다(프롬프트가 상대 경로만 쓰게 해서 영향은 작다).
+- 안내 문구 본문 안의 「멤버 무료」 같은 섞인 언급은 지우지 못했다(줄째 빼면 수수료 안내가 사라진다). 「이 사이트에서 제공하지 않아요」 줄로 막았다. 문구 정리는 R10.
+- 기본 상담원 이름이 「상담원」이라 「AI 상담원 '상담원'」처럼 어색하다. 고객사가 `config.ai.persona` 를 넣으면 풀린다.
+- 아이콘 칸이 없는 고객사는 결제창 아이콘·블로그 로고·티켓 그림이 에어쉽 마크 파일(`/apple-touch-icon.png`·`/favicon.png`)이다. 개설 때 `icons` 필수(R11 절차).
+- 어드민 알림 템플릿 편집 화면의 기본 문구는 에어쉽 글이다. 보낼 때 `siteText` 가 바꾼다(미리보기 `renderOnboarding` 도 바꿈).
+
+### R5·R6 이 알아야 할 것
+
+- `siteText` 는 `mall-copy.ts` 의 `mallRename`(에어쉽·AirShip·에어리·승무원·✈ 치환)을 그대로 쓴다. R5 가 C.2 「나」로 `tenant` 의 에어리·승무원 치환을 끄면 서버 글이 영향받는다. `site-text.check` 가 금지 문자열로 잡는다. 끌 거면 `siteText` 에 그 치환을 옮긴다.
+- AI 지식은 locale json 을 직접 읽는다(`support-ai.server.ts DICTS`). R5 의 `copy.{ko,en,ja}` 덮어쓰기를 AI 지식도 따르게 하려면 `lookup` 에서 같은 덮어쓰기를 읽어야 한다.
+- 화면 챗봇 이름: 프롬프트 기본은 상담원/Assistant/アシスタント. 화면은 mall-copy 가 ko 만 「상담원」으로 바꾸고 en·ja 사전의 「Airy」「エアリー」는 남는다. R5 가 `config.ai.persona` 와 맞춘다.
+- R6: 수신거부 화면은 `lib/unsubscribe-page.ts`, 特商法 행은 `content/ja/tokushoho.ts` getter. 약관 3쪽 문구는 손대지 않았다.
