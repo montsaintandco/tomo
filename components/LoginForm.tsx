@@ -7,7 +7,7 @@ import { t, type Lang } from "@/lib/i18n";
 import Link from "next/link";
 
 type Mode = "signin" | "signup";
-// 이메일 가입 스위치. 메일 서버(SMTP) 붙이면 NEXT_PUBLIC_EMAIL_SIGNUP=1 + DB 훅 해제(supabase/migrations 0060 하단). 로그인은 항상 열림
+// 이메일 가입 스위치. 메일 서버(SMTP) 붙이면 GitHub Actions 변수 NEXT_PUBLIC_EMAIL_SIGNUP=1 + DB 훅 해제(supabase/migrations 0060 하단). 로그인은 항상 열림
 const emailSignup = process.env.NEXT_PUBLIC_EMAIL_SIGNUP === "1";
 
 export default function LoginForm({ lang }: { lang: Lang }) {

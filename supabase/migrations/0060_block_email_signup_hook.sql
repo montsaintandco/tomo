@@ -27,5 +27,5 @@ revoke execute on function public.hook_block_email_signup(jsonb) from authentica
 -- 되돌리기(이메일 가입 다시 열기 — 메일 서버를 붙이고 이메일 확인을 켠 뒤):
 --   1) Management API PATCH /v1/projects/<ref>/config/auth {"hook_before_user_created_enabled": false}
 --      (또는 대시보드 Auth > Hooks 에서 Before User Created 끄기)
---   2) 운영 env NEXT_PUBLIC_EMAIL_SIGNUP=1 넣고 재배포(가입 화면 이메일 폼)
+--   2) GitHub 저장소 Actions 변수 NEXT_PUBLIC_EMAIL_SIGNUP=1 넣고 master 재빌드(server-image.yml)(가입 화면 이메일 폼)
 --   3) 필요하면 drop function public.hook_block_email_signup(jsonb);
