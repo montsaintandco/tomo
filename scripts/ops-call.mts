@@ -1,12 +1,12 @@
 // 운영 API 서명 호출 도구(점검·센터 개발용). 비밀값은 .env.local 의 OPS_BRIDGE_SECRET·OPS_BRIDGE_KEY_ID 를 읽고 출력하지 않는다.
-// 사용: node node_modules/tsx/dist/cli.mjs scripts/ops-call.mts GET /api/ops/meta [--base https://tomo.airship.click] [--actor id:email] [--scope ops|money] [--body '{"..."}']
+// 사용: node node_modules/tsx/dist/cli.mjs scripts/ops-call.mts GET /api/ops/meta [--base https://tomomarket.net] [--actor id:email] [--scope ops|money] [--body '{"..."}']
 import { config } from "dotenv";
 import { opsSign } from "../lib/ops-bridge.ts";
 
 config({ path: ".env.local", quiet: true });
 const [method = "GET", path = "/api/ops/meta", ...rest] = process.argv.slice(2);
 const opt = (name: string, dflt = "") => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : dflt; };
-const base = opt("base", "https://tomo.airship.click");
+const base = opt("base", "https://tomomarket.net");
 const [actorId = "", actorEmail = ""] = opt("actor").split(/:(.*)/s);
 const scope = opt("scope");
 const body = opt("body");

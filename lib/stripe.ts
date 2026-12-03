@@ -27,6 +27,9 @@ export type PayKind = "tx" | "po";
 // mbp = 매입 실패 뒤 고객 재결제(0053, 즉시 결제)
 // 같은 Stripe 계정을 다른 앱·환경이 같이 써도 남의 결제를 건드리지 않게 세션에 표시한다
 export const APP_TAG = `tomo:${process.env.NEXT_PUBLIC_SITE_URL ?? "local"}`;
+// 주소 이전(2026-12-03 tomo.airship.click → tomomarket.net) 전에 연 결제창도 우리 것으로 본다. 운영 빌드에서만.
+const LEGACY_APP_TAGS = APP_TAG === "tomo:https://tomomarket.net" ? ["tomo:https://tomo.airship.click"] : [];
+export const isOwnApp = (app: unknown): boolean => app === APP_TAG || LEGACY_APP_TAGS.includes(app as string);
 export const SESSION_MINUTES = 30; // Stripe 최소값. DB 예약 유지(0031, 45분)보다 짧아야 한다
 
 // Checkout Session 생성. allowed_payment_method_types는 필터라 계정·고객에게 안 되는 수단은 안 보일 뿐이다.

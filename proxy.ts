@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { findMajor } from "./lib/categories";
+import { SITE_URL, LEGACY_HOSTS } from "./lib/site";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DETAIL = /^\/(categories|listings|order|profile)\/([^/]+)$/;
@@ -33,7 +34,25 @@ export const isFlagOffPath = (path: string, env: Record<string, string | undefin
 export const PROTECTED = ["/sell", "/chat", "/transactions", "/admin", "/proxy", "/onboarding"] as const;
 export const isProtectedPath = (path: string) => PROTECTED.some((p) => path.startsWith(p));
 
+// 주소 이전(2026-12-03): 옛 주소(tomo.airship.click)·www 로 연 화면은 같은 경로의 SITE_URL 로 301.
+// /api/**·/auth/**(OAuth 콜백)·_next 는 matcher 밖이거나 여기서 제외 — 옛 주소의 크론·웹훅·운영 API·결제 복귀가 그대로 동작한다.
+// GET·HEAD 만, 화면 안 이동(RSC) 요청은 건드리지 않는다(다른 출처 리다이렉트는 fetch 가 실패해 전체 이동으로 바뀌므로 굳이 안 함).
+export function hostRedirect(o: { host: string | null; method: string; path: string; search: string; rsc: boolean }, site = SITE_URL): string | null {
+  if (o.method !== "GET" && o.method !== "HEAD") return null;
+  if (o.rsc || /^\/(api|auth)(\/|$)/.test(o.path)) return null;
+  const host = (o.host ?? "").toLowerCase().replace(/:\d+$/, "");
+  const target = new URL(site).host;
+  if (!host || host === target) return null;
+  if (!LEGACY_HOSTS.includes(host) && host !== `www.${target}`) return null;
+  return `${site}${o.path}${o.search}`;
+}
+
 export async function proxy(req: NextRequest) {
+  const moved = hostRedirect({
+    host: req.headers.get("x-forwarded-host") ?? req.headers.get("host"), method: req.method,
+    path: req.nextUrl.pathname, search: req.nextUrl.search, rsc: req.headers.get("rsc") === "1",
+  });
+  if (moved) return NextResponse.redirect(moved, 301);
   // ?lang=ko|ja — hreflang 변형 URL. 쿠키 없이도 그 언어로 렌더되도록 요청 헤더에 싣는다 (lib/locale.ts가 최우선으로 읽음)
   const langParam = req.nextUrl.searchParams.get("lang");
   const reqHeaders = new Headers(req.headers);
@@ -93,4 +112,5 @@ export async function proxy(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/((?!_next|favicon|api|.*\\..*).*)"] };
+// 두 번째 줄: 옛 주소의 검색엔진용 파일도 새 주소로 301(새 주소에서는 아래 공개 경로 처리만 거치고 그대로 나간다)
+export const config = { matcher: ["/((?!_next|favicon|api|.*\\..*).*)", "/(robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt)"] };

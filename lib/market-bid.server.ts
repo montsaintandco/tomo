@@ -3,7 +3,7 @@
 // metadata.app(APP_TAG)이 다른 세션은 건드리지 않는다.
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { APP_TAG, createSession } from "./stripe";
+import { APP_TAG, createSession, isOwnApp } from "./stripe";
 
 export type MbSettle = { kind: "mb" | "mbp"; id: string; status: "authorized" | "paid" | "released" | "refunded" | "unpaid" | "ignored"; code?: string; back: string };
 
@@ -54,8 +54,8 @@ export async function openBidCheckout(stripe: Stripe, admin: SupabaseClient, o: 
  */
 export async function settleMarketBidSession(stripe: Stripe, admin: SupabaseClient, s: Stripe.Checkout.Session): Promise<MbSettle | null> {
   const m = s.metadata ?? {};
-  if (m.app === APP_TAG && m.kind === "mbp" && m.id) return settleRepay(stripe, admin, s, m.id);
-  if (m.app !== APP_TAG || m.kind !== "mb" || !m.id) return null;
+  if (isOwnApp(m.app) && m.kind === "mbp" && m.id) return settleRepay(stripe, admin, s, m.id);
+  if (!isOwnApp(m.app) || m.kind !== "mb" || !m.id) return null;
   const id = m.id;
   const back = await backFor(admin, id);
   if (s.status !== "complete") return { kind: "mb", id, status: "unpaid", code: "OPEN", back };

@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { APP_TAG, type PayKind } from "./stripe";
+import { APP_TAG, isOwnApp, type PayKind } from "./stripe";
 import { txChargeBase } from "./fees";
 
 // 결제 완료 세션 → DB 확정(멱등). 웹훅과 성공 리다이렉트 둘 다 부른다(먼저 온 쪽이 확정, 나중 쪽은 그대로 통과).
@@ -17,7 +17,7 @@ export async function settleSession(stripe: Stripe, admin: SupabaseClient, s: St
   const m = s.metadata ?? {};
   const kind = m.kind as PayKind | undefined;
   const id = m.id;
-  if (m.app !== APP_TAG || (kind !== "tx" && kind !== "po") || !id) return null;   // 다른 앱·환경의 결제는 건드리지 않는다
+  if (!isOwnApp(m.app) || (kind !== "tx" && kind !== "po") || !id) return null;   // 다른 앱·환경의 결제는 건드리지 않는다
   if (s.payment_status !== "paid") return { kind, id, status: "unpaid", code: "UNPAID" };
   const pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id;
   if (!pi) return { kind, id, status: "unpaid", code: "NO_PAYMENT_INTENT" };

@@ -43,7 +43,7 @@ describe("robots", () => {
 
 describe("site", () => {
   it("기본값에 옛 Vercel 주소가 없다", () => {
-    if (!process.env.NEXT_PUBLIC_SITE_URL) expect(SITE_URL).toBe("https://tomo.airship.click");
+    if (!process.env.NEXT_PUBLIC_SITE_URL) expect(SITE_URL).toBe("https://tomomarket.net");
     expect(SITE_URL).not.toMatch(/vercel\.app/);
   });
 });

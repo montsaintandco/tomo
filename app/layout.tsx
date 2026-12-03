@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   // 검색엔진 소유 확인 — 구글은 Search Console HTML 태그, 네이버는 서치어드바이저 태그(값을 Vercel env에 넣으면 출력)
   verification: {
     google: ["vMO5xOzy6MJQOfiOhntsK_EC-NdjUNjUHcLOBCmVDFo", "a9L8hWLQEvBizz8RhjaBd-iHqFpGnoug6eS10E3-Kuw"], // 옛 tomo-delta 속성 + tomo.airship.click(예비, DNS 로도 확인됨)
-    other: { "naver-site-verification": "297445413c4670614a6a0b86e0560c1083305fad" }, // tomo.airship.click 사이트(2026-11-26 등록)
+    other: { "naver-site-verification": ["297445413c4670614a6a0b86e0560c1083305fad", "f99a91338c9de978d4730d016ed119aa1d2593be"] }, // tomo.airship.click(2026-11-26) + tomomarket.net(2026-12-03)
   },
   // PWA — 홈 화면에 추가하면 standalone 앱 (app/manifest.ts)
   icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/apple-touch-icon.png" },
