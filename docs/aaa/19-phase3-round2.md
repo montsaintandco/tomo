@@ -727,3 +727,83 @@ lookup key 이름의 `2900`
 - AI 지식은 locale json 을 직접 읽는다(`support-ai.server.ts DICTS`). R5 의 `copy.{ko,en,ja}` 덮어쓰기를 AI 지식도 따르게 하려면 `lookup` 에서 같은 덮어쓰기를 읽어야 한다.
 - 화면 챗봇 이름: 프롬프트 기본은 상담원/Assistant/アシスタント. 화면은 mall-copy 가 ko 만 「상담원」으로 바꾸고 en·ja 사전의 「Airy」「エアリー」는 남는다. R5 가 `config.ai.persona` 와 맞춘다.
 - R6: 수신거부 화면은 `lib/unsubscribe-page.ts`, 特商法 행은 `content/ja/tokushoho.ts` getter. 약관 3쪽 문구는 손대지 않았다.
+
+## R5 결과 (2026-12-03)
+
+에어쉽 커밋 `9cb3ceab`(`migrate-vercel`). 운영 DB·`sites` 행은 바꾸지 않았다(코드 기본값만). `worker/`·`ai/guard.ts` 무변경. 절차서 에어쉽 `docs/new-site-deploy.md` 3-6절.
+
+### 덮어쓰기 구조(C.2 「나」)
+
+| 단계 | 내용 | 에어쉽 | 요루 | `tenant` |
+|---|---|---|---|---|
+| 1. 키 덮어쓰기 | `sites.config.copy.{ko,en,ja}`(ko 는 옛 `copyKo` 도). 변수 `{name}`·`{nameEn}`·`{domain}`·`{email}`·`{persona}` 를 `t()` 보간 전에 채운다 | 안 거침 | `copyKo` 그대로(같은 결과) | 기본 경로 |
+| 2. 치환(예비) | 이름·영문 이름(조사 포함) | 안 거침 | 그대로 | 그대로 |
+| 3. 치환(tenant 만) | `airship.click`·`help@airship.click`·몽상앤코·モンサンエンコ(→`company.ja.nameReading`)·에어리/Airy/エアリー(→`config.ai.persona` 3언어, 기본 상담원/Assistant/アシスタント)·「AirShip（エアシップ）」→영문 이름 1회 | — | — | 새로 |
+
+- 한 함수(`mall-copy.ts rename`)를 화면 사전·라우트 문구(`siteCopy`·`pageCopy`)·서버 글(`siteText` → `mallRename`)이 같이 쓴다. AI 지식 `lookup` 은 `tenant` 일 때 `copyOverride` 를 먼저 읽는다(R3 메모).
+- 화면 챗봇 이름: en 「Airy」·ja 「エアリー」가 `config.ai.persona` 로 바뀐다(프롬프트와 같은 값).
+- 설계와 다른 점: 치환 규칙 2번(승무원→컨시어지·✈ 제거)은 `tenant` 에서도 **켜 두었다.** 끄면 `siteText`(서버 글)가 같이 바뀌고, 「승무원」(비행선 캐릭터)이 고객사 화면에 그대로 나온다. 「에어리어」 같은 오치환은 사전에서 0건을 확인했다(전 키 검사가 통과).
+- 검사 `site-copy.check.ts`(새): `tenant` 로 사전 3언어 전 키를 화면 경로로 돌려 금지 문자열 **0건**, 덮어쓰기 3언어·변수 5종, AI 지식이 덮어쓴 값을 읽음, 에어쉽·요루 `siteCopy`·`pageCopy` 무변경·요루 `copyKo` 결과 = R5 전 식.
+- 일회 실측(빌드 서버, `tenant`): `/en`·`/ja` 각 12쪽(홈·요금·가이드·계산기·배송조회·고객센터·회사 소개·장바구니·로그인·견적·메루카리 검색·개인정보)에 이름·주소·회사 흔적 0건(상담원 그림 파일명 `airy-avatar` 만 — 검사 기준상 제외).
+
+### 36건 처리 표
+
+| 경로 | 건수 | 출처(확인) | 판단 | 처리 |
+|---|---|---|---|---|
+| `/mercari` | 11 | 라우트에 박힌 keywords 1·FAQ JSON-LD 2·본문 3, 공용 `ServiceLanding` 「지금 에어쉽에서 시작하세요」1, CSS 클래스 4 | 메루카리 **가격협상** 안내 화면 = 협상 기능 | `negotiation` 스위치로 `/mercari` 만 404(상품 화면 `/mercari/search`·`/item` 은 그대로). 문구도 `siteCopy` 로 감쌌다(켠 고객사용). 「AirShip 멤버 2%」 같은 멤버 언급은 이름만 바뀐다(R10) |
+| `/calculator` | 6 | head 상수 4(`CALC_HEAD_KO`·keywords), CSS 1, 설명 중복 1 | 일반 도구 — 그대로 내도 된다 | `pageCopy`(키 `seo.calculator.*` 덮어쓰기 → 없으면 치환)·keywords `siteCopy` |
+| `/tracking` | 6 | 같은 구조 | 일반 도구 | 같음 |
+| `/guide` | 3 | keywords 1, CSS 2 | 일반 안내 | keywords `siteCopy`. 센터 카드는 꺼진 센터를 뺀다 |
+| `/forwarding` | 3 | JSON-LD 이름 1, 센터 사진 파일명 2 | 중국 배송대행(후이저우 센터) — 에어쉽 운영 | `centers.cn` 스위치(tenant 기본 꺼짐) → 404. 이름 `siteCopy` |
+| `/china` | 3 | keywords 2, JSON-LD 이름 1 | 중국 센터 | `centers.cn` → 404 + `siteCopy` |
+| `/korea` | 3 | keywords 2, JSON-LD 이름 1 | 한국 센터 | `centers.kr` → 404(`/korea/*`·`/kr/*`·`/api/kr/*`) + `siteCopy` |
+| `/support` | 1 | head 제목 「… - AirShip」(설명 기본값도) | 일반 | `siteCopy` |
+
+- CSS 클래스(`airship-hero-wash`·`rise`·`arc`, 8건)는 고객 눈에 안 보이는 식별자라 검사 허용 목록에 넣었다(`lift`·`pulse` 도). 이름을 바꾸면 에어쉽 HTML 이 바뀐다.
+- 센터 스위치 `features.centers.{cn,kr}`: 에어쉽·요루 켜짐(= 지금), `tenant` 기본 꺼짐. 일본은 스위치를 만들지 않았다(홈·검색·장바구니 자체라 끄는 칸이 사고만 만든다). 숨는 곳: 헤더 탭(`tenant` 는 켠 센터 탭만 — 기본은 지금처럼 일본 탭만), 하단 탭 배송대행, 가이드 센터 카드, 회사 소개 서비스·센터 카드, 일본어 푸터 「韓国購入代行」, AI 답변 링크(`linkOn`).
+- 덤으로 고친 R4 누락: 홈 기본 배너의 멤버십·협상·경매 장이 꺼진 사이트에서도 404 링크로 나가던 것을 뺐다.
+
+### 기타 5건 원인
+
+| 건 | 원인(확인) | 처리 |
+|---|---|---|
+| `/news` 2 | 500 은 로컬에 DB 가 없어서다(에어쉽·요루도 로컬 500). 2건은 500 과 무관하게 `lib/news-head.ts` 의 「| 에어쉽(AirShip)」 고정 제목(title·og:title) | 소식은 본사이트가 모아 쓰는 글이라 `/news/*` 를 `blog` 스위치에 묶었다(tenant 404). 제목·Article 작성자도 `siteCopy` |
+| `/about` 富里 1 | `lib/mailbox.ts CENTER_ADDRESS`(코드 기본 일본 센터 주소) | `tenant` 는 자기 DB `ops_settings.center_addresses` 에 **저장된** 값만(코드 기본값 미사용, `useSavedCenterAddresses`), 없으면 주소 줄 숨김. 중국 주소 문구도 같다 |
+| CI `/estimate` 에어쉽 1 | CI 빌드는 `VITE_SUPABASE_*` 가 있어 `/estimate` loader(`getHubReads`)가 블로그 글 목록을 SSR 데이터에 싣는다(화면 `ReadingList` 는 블로그 꺼짐이라 안 그리지만 데이터는 남음). 글 설명 「에어쉽 멤버십은 …」 | `getHubReads` 가 블로그 꺼진 사이트에 빈 목록. `/calculator`·`/pccc-check`·`/seller` 도 같이 막힘 |
+| CI `/` 요루 1 | 같은 조건으로 재현한 빌드에서는 0건. 홈 SSR 에 메루카리 **실시간 상품 제목** 46건이 실린다. 정규식 `ヨル` 이 상품 제목(예 SPY×FAMILY 「ヨル」)에 걸린 것으로 판단(추정 — 그때 데이터는 남아 있지 않다) | 코드 문구가 아니라 처리 없음. 절차서 3-6 에 「데이터에 따라 0~n건」으로 적었다 |
+| 영어 「air shipping」 | 사전 4키(항공 배송 뜻)를 `air\s?ship` 이 이름으로 셌다(페이지 0건, 새 전 키 검사에서 발견) | 검사 정규식 `air\s?ship(?!ping)` |
+
+### 금지 문자열(Testmall = `tenant`)
+
+| | 전(R3 뒤) | 후(로컬) | 후(CI 조건 재현: `VITE_SUPABASE_*` 넣은 빌드) |
+|---|---|---|---|
+| 고객 눈에 보이는 글 | 48 | **9** | 9 |
+| 서버 글 | 0 | 0 | 0 |
+| 남은 것 | — | `/terms` 5, `/refund` 4(R6) | 같음 |
+
+- 줄어든 39건 = 코드 처리 31 + 검사 허용 목록(CSS 클래스) 8. 원인 불명 0.
+- 빌드 묶음(느슨한 지표): 공개 1,535→1,493, 서버 1,885→1,857. 항목별로는 `エアシップ`·`몽상앤코` 칸이 1~2건 늘었다 — `mall-copy.ts` 치환 정규식 글자다.
+- GitHub Actions 결과는 아래 「운영 확인」에 적는다.
+
+### 에어쉽·요루 불변 증명
+
+- 66쪽 전후 HTML(`602afcd3` 빌드 vs 최종 빌드, `compare-dumps.mjs`): 다른 것 2개 — 두 홈의 SSR 시각(`at:`) 한 곳뿐. 길이 같음. sitemap 은 이번에 같다.
+- `site-text.check` 해시(에어쉽·요루 프롬프트·메일·수신거부) 그대로 통과 — `siteText` 를 `mallRename` 한 곳으로 합쳤어도 `tenant` 외에는 그대로.
+- `npm run check` 264개 전부 통과(rebase 뒤 재실행). `localized-head.check` 는 head 시험 장치에 `mall-copy` 실모듈을 넣고, 푸터 정규식이 `linkOn("/korea") &&` 를 허용하게 고쳤다(에어쉽 결과 같음).
+- 바꾼 화면 코드(헤더·하단 탭·푸터·가이드·회사 소개·홈 배너)는 `linkOn` 이 에어쉽·요루에서 항상 참이라 같은 배열이 나온다.
+
+### 보류한 것
+
+- **센터 사진 파일명** `images/airship-shenzhen-center.webp`: cn 을 켠 고객사의 `/forwarding` 에 2건 남는다(사진도 에어쉽 센터). 파일 복사·교체는 그 고객사가 cn 을 켤 때.
+- **에어쉽 사실 문구**(이름이 없어 검사가 못 잡음): 회사 소개 「일본 치바 센터·나리타 공항 근처」, 「일본·중국·한국에 있는 센터」, 가이드 센터 설명, 협상 안내의 「AirShip 멤버 2%」(멤버십 꺼짐인데 이름만 바뀜). 고객사가 `copy` 로 덮어야 한다(절차서 3-6 목록).
+- `/seller`(3PL) 의 배송대행 카드 링크, `/china` 하위가 아닌 곳의 중국 언급 링크(콘텐츠 깔때기 등)는 손대지 않았다 — 눌러도 404.
+- 요루: en·ja 상담원 이름 「Airy」·「エアリー」, `/calculator`·`/tracking` 등 라우트에 박힌 「에어쉽」은 그대로다(이 트랙 조건: 요루 출력 불변). 바꿀지는 I-8.
+- 판매자 배송지 주소(`PURCHASE_CENTER_ADDRESS` 어드민 기본값)는 그대로 — 새 DB 는 설정 화면에서 넣는다.
+
+### R6 이 알아야 할 것
+
+- 남은 9건은 전부 약관 2쪽이다: `/terms` 5(head 제목·설명 2쌍 + 본문 「AirShip 멤버는 무료」 1), `/refund` 4(head 제목·설명 2쌍). head 는 `siteCopy`/`pageCopy` 로 바로 0건이 되지만, 본문은 C.3 대로 `site_documents`(운영 DB 새 표)가 정본이다. 본문이 없으면 `tenant` 는 그 페이지를 닫는다(에어쉽 본문 대체 금지).
+- `/privacy` 는 지금 0건이지만 본문은 에어쉽 것이다(회사 칸만 설정). 같은 표로 옮긴다.
+- 키 덮어쓰기(`copy`)는 약관 본문에 쓰지 말 것 — 사전 키가 아니고, 본문 내용 책임은 고객사 표에 둔다.
+- 시작 검사 `siteSetupIssues` 의 `legal` 항목(지금 항상 「없음」)을 `site_documents` 3종 존재로 바꾸면 가입·결제가 열린다.
+- 홈 SSR 의 실시간 상품 제목 때문에 CI 의 「YORU·요루」가 0~n건 흔들릴 수 있다. 0건 강제(`--strict`)를 켜기 전에 홈 상품 영역을 검사에서 빼는 규칙이 필요하다.
