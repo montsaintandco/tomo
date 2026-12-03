@@ -892,3 +892,55 @@ lookup key 이름의 `2900`
 - R9·R10(돈): 약관 본문의 수수료 숫자는 고객사 원문이라 자동으로 안 바뀐다. R10 이 수수료 설정을 만들면 C.3 규칙 3(어드민 경고)을 넣는다. `docs/templates` 의 `{{구매대행 수수료}}` 빈칸도 그 설정과 맞춰 안내한다.
 - R11(실제 시험 사이트): `sites.preset` DB 제약이 `airship`·`luxury` 만 받아 `tenant` 행을 못 넣는다. 제약을 넓히는 마이그레이션이 먼저다. 새 DB 에 `20261204090000` 이 들어갔는지 보고, 3-7 절차로 문서 3종을 게시한다.
 - 금지 문자열 검사가 엄격 모드다. 새 화면·문구에 이름이 들어가면 `forbidden-strings` 작업이 빨갛게 된다(배포는 안 막힌다).
+
+## R8·R7 결과 (2026-12-03)
+
+에어쉽 커밋 `32048a32`(코드)·`75360067`(절차서 3-8), `migrate-vercel`. 운영 DB 표·함수·정책은 바꾸지 않았다. 운영 설정 1칸(`integration_secrets(stripe).credentials.membership_price_id`)만 넣었다. `worker/`·`ai/guard.ts` 무변경.
+
+### R8 멤버십 가격
+
+| 경우 | 동작 |
+|---|---|
+| 설정 가격 id 있음(에어쉽 운영 지금) | `prices.retrieve` 만. 금액 ¥3,900·JPY·월 1회·활성이면 그 id. 하나라도 다르면 만들지 않고 503 `price_setting`(계좌이체·바우처 안내) + `_notify_admins`(같은 사유 30분 1번) |
+| 설정 없음, 에어쉽·요루 | 지금 경로(lookup key). 금액이 달라 새로 만들 때 키가 가리키던 가격의 `product` 로 가격만 만든다. 키가 아무것도 안 가리킬 때만 상품까지 |
+| 설정 없음, `tenant` | Stripe 호출 0건으로 닫힘. 그 전에 R4 스위치(`membership` 꺼짐)로 `/api/stripe/membership` 이 404 |
+
+- 설정 칸: 연동 화면 카드 결제의 「멤버십 월회비 가격 id」, env 폴백 `STRIPE_MEMBERSHIP_PRICE_ID`. 저장 때 대조해 다르면 「확인 실패」.
+- 시스템 상태: `/api/admin/health` 에 `membershipPrice`(Stripe 읽기 1회, 10분 캐시, 만들지 않음). 홈 아래 줄 「멤버십 카드 가격 ¥3,900 회비와 일치 · 설정 가격」. 다르면 항목(설정 가격이면 error, lookup 이면 warning).
+- lookup key 이름은 그대로(결정 7).
+- 운영 전 → 후: `membership_price_id` 없음 → `price_1UiLAdKrvmPnPbYCnP2Z6D96`(17:06 KST 어드민 저장, 연결 확인 통과). 결제창이 쓸 가격은 전(lookup 결과)과 같은 id. Stripe 활성 상품 1개(`prod_VjookN7i2XnTYm`)·가격 1개·구독 0건, 전후 같음. 결제창을 실제로 열지 않았다.
+- 판단: 설정을 넣는 쪽이 사고가 적다. 넣지 않으면 정가가 바뀔 때 결제창이 열리는 순간 코드가 조용히 가격을 만든다. 넣으면 어긋날 때 카드 가입만 닫힌다(돈이 잘못 나가지 않음). 대신 정가 변경 순서(Stripe 가격 먼저 → 배포 때 칸 교체)가 필요하다(절차서 3-8). 되돌리기: `credentials - 'membership_price_id'`.
+
+### R7 거래처·내부 목록
+
+| 항목 | 위치 | 전 | 후 | 불변 증명 |
+|---|---|---|---|---|
+| 우리 결제 app 태그 | `connected/money.ts` | 상수 `OWN_APPS={airship,yoru}` | `ownApps()`: `tenant` 는 자기 키만, 그 밖 프리셋은 같은 두 값. `connectedSiteOfPayment(md, own=ownApps())` | 옛 함수와 표본 16개 판정 같음(에어쉽·요루). 운영 Stripe 최근 결제 8건 metadata 에 `app` 없음(→ 전후 모두 우리 결제), TOMO 시험 결제 `pi_3UgJtZ…` 의 `app=tomo:https://tomo.airship.click` → 전후 모두 `tomo`(읽기만) |
+| 3PL 출고 통관 알림톡 대상 | `alimtalk-events.ts`·`alimtalk-recipient.server.ts`·`customs-cron.ts` | 코드 JW UUID 1개 | 에어쉽 배포는 같은 코드 기본값(DB 안 읽음). `tenant` 는 `ops_settings` 키 `partners`.`outbound_alimtalk_customer_ids`, 없으면 빈 목록 | `outbound-alimtalk.check`(원문 검사를 새 연결로 갱신) + `site-ops.check`: 에어쉽·요루는 DB 값과 상관없이 [JW], 크론 계획 전후 같음 |
+| 입금 문자 은행 토큰 | `bank-sms.ts`·`bank-deposit-hook.ts` | 정규식 안 `우리·우리은행·WOORI` | `WOORI_BANK_TOKENS` 기본값. `tenant` 는 `ops_settings` 키 `bank_sms`.`bank_tokens`, 없으면 훅 503(자동 매칭 꺼짐) | 옛 파서와 표본 10건(이름 속 「우리」·대소문자·한 줄/여러 줄·「(주)에어쉽」) 결과 같음, 기존 `bank-sms.check`·`bank-deposit.check` 통과 |
+| 내부 거래처 알림 제외 | `integration_secrets(web_push).mute_user_ids` | 이미 DB | 그대로 | — |
+| 어드민 입력 예시 | `AdminSettings.tsx` | 「(주)에어쉽」·`paypal.me/airship`·`payments@airship.kr` | `tenant` 만 「(주)회사명」·`example.com` | 에어쉽·요루 예시 그대로 |
+| 입금자명 정규화 | `depositorNorm` | 괄호 내용 제거 공통 규칙 | 그대로(사이트 무관) | — |
+| 브리지 UUID·계정 시드 마이그레이션·창고 S&T | D 표 | — | 손대지 않음(설계대로) | — |
+
+- 새 표·시드 대신 코드 기본값을 고른 근거: 에어쉽 배포는 DB 를 한 번도 더 읽지 않아 판정이 구조상 같다. 시드를 넣으면 운영 DB 변경·되돌림 리허설이 필요하고, 읽기 실패 때 기본값 분기가 하나 더 생긴다. `ops_settings` 키는 외부 고객사 DB 에서만 쓴다.
+- 설계 H 표의 R7 완료 기준 「코드에 UUID 가 없다」는 이번 지시(에어쉽 값은 코드 기본값 유지)에 따라 지키지 않았다. JW UUID 는 서버 묶음에만 있고 브라우저로 안 나간다.
+
+### 검증
+
+- `npm run check` 268개 전부 통과(266 + 새 `site-ops.check`·`membership-price.check`). `membership-price.check`: 설정 가격 일치·불일치·보관·없음, lookup 일치·금액 다름(상품 재사용·동시 1건)·없음, `tenant` 호출 0건, 시스템 상태 읽기만.
+- 34쪽 × 2사이트 전후(`ae4a6edc` 빌드 vs 새 빌드, `compare-dumps.mjs`): 다른 것은 두 홈뿐. 홈 차이는 SSR 시각 `at:` 한 곳(지우면 같음).
+- 금지 문자열 엄격 모드 0건(로컬·CI `checks` #20). `server-image` #177 초록.
+- 운영(배포 뒤, `lang=` 없이): airship.click·yoru.help `/membership` 200, 바이트 수 같고 정규화 HTML·보이는 글 같음. 입금 문자 훅·알림톡 경로는 부르지 않았다.
+- 어드민: 연동 화면에 새 칸 표시, 저장 뒤 시스템 상태 「멤버십 카드 가격 ¥3,900 회비와 일치 · 설정 가격」.
+
+### 보류한 것
+
+- `tenant` 배포에서 `ops_settings` `partners`·`bank_sms` 를 넣고 실제 크론·훅을 돌리는 것은 실제 시험 사이트(R11)에서 한다. 단위 검사로만 확인했다.
+- 운영 Stripe 의 옛 ¥2,900 가격은 보관 상태라 그대로 둔다.
+
+### R2·R9·R10 이 알아야 할 것
+
+- R2(트리거·크론 주소): 이번 트랙은 크론 주소·DB 함수를 건드리지 않았다. `customs-cron` 은 출고 알림톡 대상 목록을 요청 사이트 프리셋으로 정한다 — 크론이 `tenant` 도메인으로 불리면 `ops_settings partners` 를 읽는다. R2 가 크론 주소를 사이트별로 바꿀 때 이 점을 같이 본다. 입금 문자 훅도 같다(`tenant` 는 `bank_sms` 설정 필요).
+- R9·R10(돈): 멤버십 회비 값(`NEGO_SUB_PRICE_JPY`)을 바꾸는 트랙(R12 포함)은 **Stripe 가격을 먼저 만들고 배포 때 `membership_price_id` 를 바꿔야 한다.** 안 바꾸면 카드 가입이 닫히고 시스템 상태에 「멤버십 카드 가격 확인 필요」가 뜬다. 결제창 생성 순서·파라미터는 이번에 바뀌지 않았다.
+- `connectedSiteOfPayment` 는 두 번째 인자를 받는다. 돈 트랙이 이 판정을 새로 쓸 때 기본값(요청 사이트)을 쓰면 된다.
