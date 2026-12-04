@@ -152,3 +152,20 @@ describe("플래그 꺼진 화면 404(proxy)", () => {
     expect(isFlagOffPath("/mypage/auctions", { mb: undefined, au: "1" })).toBe(false);
   });
 });
+
+describe("robots — AI 학습·대량 수집 봇", () => {
+  const rules = robots().rules as { userAgent: string | string[]; disallow: string[] }[];
+  const bulk = rules.find((x) => Array.isArray(x.userAgent) && x.userAgent.includes("GPTBot"))!;
+  it("해외 마켓 상품 상세만 추가로 막는다", () => {
+    expect(bulk.disallow).toContain("/global/");
+    expect(bulk.userAgent).toEqual(expect.arrayContaining(["GPTBot", "ClaudeBot", "GoogleOther"]));
+  });
+  it("* 의 차단 목록을 그대로 물려준다(전용 그룹은 상속하지 않음)", () => {
+    const star = rules.find((x) => x.userAgent === "*")!;
+    for (const d of star.disallow) expect(bulk.disallow).toContain(d);
+    expect(star.disallow).not.toContain("/global/");
+  });
+  it("AI 검색 봇은 전용 그룹에 넣지 않는다", () => {
+    for (const ua of ["OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Claude-SearchBot", "Googlebot", "Yeti"]) expect(bulk.userAgent).not.toContain(ua);
+  });
+});
