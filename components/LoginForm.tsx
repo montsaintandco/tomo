@@ -24,26 +24,26 @@ export default function LoginForm({ lang }: { lang: Lang }) {
   // 온보딩이 미완이면 보호 경로 진입 시 미들웨어가 다시 온보딩으로 보냄
   const dest = next && /^\/(?![\/\\])/.test(next) ? next : "/onboarding";
 
-  // 구글 OAuth — 콜백에서 세션 교환 후 dest로 (신규 유저는 온보딩이 받는다)
-  async function googleLogin() {
+  // 구글·카카오 OAuth — 콜백에서 세션 교환 후 dest로 (신규 유저는 온보딩이 받는다)
+  async function oauthLogin(provider: "google" | "kakao") {
     setError(""); setBusy(true);
     const supabase = createBrowserSupabase();
     const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
+      provider,
       options: {
         redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(dest)}`,
         skipBrowserRedirect: true,
       },
     });
     if (error || !data?.url) {
-      setError(t(lang, "auth.googleFail"));
+      setError(t(lang, provider === "kakao" ? "auth.kakaoFail" : "auth.googleFail"));
       setBusy(false);
       return;
     }
     // 프로바이더 미설정이면 400 JSON 페이지로 떨어지므로 먼저 확인 (설정돼 있으면 redirect라 status 0)
     const probe = await fetch(data.url, { redirect: "manual" }).catch(() => null);
     if (probe?.status === 400) {
-      setError(t(lang, "auth.googlePending"));
+      setError(t(lang, provider === "kakao" ? "auth.kakaoPending" : "auth.googlePending"));
       setBusy(false);
       return;
     }
@@ -98,7 +98,17 @@ export default function LoginForm({ lang }: { lang: Lang }) {
         <h1 className="mt-3 text-[17px] font-extrabold text-ink">{t(lang, mode === "signin" ? "auth.titleSignin" : "auth.titleSignup")}</h1>
       </div>
       {notice && <p role="status" className="rounded-card bg-accent-tint px-4 py-3 text-center text-[13px] font-bold leading-relaxed text-accent-ink">{notice}</p>}
-      <button type="button" onClick={googleLogin} disabled={busy}
+      {/* 한국어는 카카오가 위, 일본어는 구글이 위 */}
+      <div className={`flex gap-3 ${lang === "ja" ? "flex-col-reverse" : "flex-col"}`}>
+      {/* 카카오 로그인 디자인 가이드: #FEE500 바탕, 검정 85% 글자, 검정 말풍선 심볼 */}
+      <button type="button" onClick={() => oauthLogin("kakao")} disabled={busy}
+        className="btn flex items-center justify-center gap-2.5 bg-[#FEE500] py-3 text-sm text-black/85 shadow-soft">
+        <svg viewBox="0 0 18 18" className="h-4 w-4" aria-hidden>
+          <path fill="#000" d="M9 1.5C4.58 1.5 1 4.3 1 7.75c0 2.2 1.46 4.13 3.67 5.24l-.94 3.43c-.08.3.26.54.52.37l4.1-2.71c.21.02.43.03.65.03 4.42 0 8-2.8 8-6.25S13.42 1.5 9 1.5z" />
+        </svg>
+        {t(lang, "auth.kakao")}
+      </button>
+      <button type="button" onClick={() => oauthLogin("google")} disabled={busy}
         className="btn flex items-center justify-center gap-2.5 bg-white py-3 text-sm text-ink shadow-soft">
         {/* 구글 공식 4색 G 로고 */}
         <svg viewBox="0 0 18 18" className="h-4 w-4" aria-hidden>
@@ -109,6 +119,7 @@ export default function LoginForm({ lang }: { lang: Lang }) {
         </svg>
         {t(lang, "auth.google")}
       </button>
+      </div>
       <p className="text-center text-[11px] text-ink-soft">{t(lang, "auth.or")}</p>
       <div className="flex gap-1.5" role="tablist" aria-label={t(lang, "auth.modeAria")}>
         {modes.map(([v, l]) => (

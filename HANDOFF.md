@@ -426,3 +426,15 @@ airship.click 영역의 봇 확인 화면·속도 제한 규칙을 TOMO 경로�
 옛 주소 tomo.airship.click: airship.click 영역 규칙은 확인 화면·캐시·www 리다이렉트가 host ∈ {airship.click, www, tokyo} 라 tomo 에 안 걸리고, 속도 제한 11개 경로는 tomo 에 없는 경로, 차단은 IP 만 대상이라 tomo 의 /api·크론·웹훅 호환 경로를 막지 않는다.
 
 되돌리기: Cloudflare → tomomarket.net → Security rules 에서 규칙 끄기/삭제. API 는 `DELETE /zones/04e7c2203632293dc585c8963bad75f8/rulesets/<ruleset>/rules/<rule id>`(위 id). 대시보드 세션으로 API 를 부를 때 `x-cross-site-security` 헤더를 붙이면 대시보드 WAF 가 403 을 낸다 — `x-atok` 만 붙인다.
+
+## 2026-12-04 카카오 가입·로그인 (Ren 「카카오 회원가입 켜줘」)
+TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이 쓰면 동의 화면에 「에어쉽」이 뜨므로).
+- 카카오 디벨로퍼스 앱 **TOMO(ID 1678555)**, 회사명 몽상앤코·카테고리 쇼핑·대표 도메인 https://tomomarket.net, 아이콘 public/icon-192.png. 사업자번호 762-25-00775 등록으로 **비즈 앱 전환이 바로 됨**(카카오비즈니스에 이미 등록된 사업자, 심사·본인 확인 없음).
+- 카카오 로그인 ON. REST API 키(Default)의 카카오 로그인 리다이렉트 URI = `https://zftztnkczlblnkgaijzc.supabase.co/auth/v1/callback`, 클라이언트 시크릿(카카오 로그인) 활성 ON(기본값). JavaScript SDK 도메인 https://tomomarket.net·https://tomo.airship.click.
+- 동의항목: 닉네임 필수, 프로필 사진 선택, 카카오계정(이메일) 필수. Supabase 가 요청하는 scope(account_email profile_image profile_nickname)와 같다. 개인정보 국외이전·비즈니스 채널 연결은 안 함.
+- Supabase Auth: Kakao provider 켬(REST API 키·클라이언트 시크릿), 「Allow users without an email」 끔(이메일 필수라 필요 없음). Site URL·Redirect 목록·이메일 설정·훅은 안 건드림. 키 값은 대시보드에만 있다.
+- 0060 훅(`hook_block_email_signup`)은 `app_metadata.provider = 'email'` 만 막는다 → kakao 가입은 그대로 통과. **훅 변경 없음, 새 마이그레이션 없음.**
+- 코드: components/LoginForm.tsx 「카카오로 시작하기」 버튼(#FEE500·검정 85%·말풍선), 구글 흐름(`oauthLogin(provider)`) 재사용. 한국어는 카카오가 위, 일본어는 구글이 위. 가입 탭 안내 「카카오·구글 계정으로만 가입」. 인앱 안내(lib/i18n-port/shell.ts) ko 문구: 구글만 막힌다·카카오는 앱 안에서 바로 된다.
+- 프로필: 가입 트리거 없음. 카카오도 구글처럼 /onboarding 에서 닉네임·나라(언어 기본값)·지역을 직접 받는다. 카카오 닉네임·사진은 쓰지 않는다. 정지·차단은 profiles 기준이라 공급자와 무관.
+- Cloudflare: 흐름은 브라우저→Supabase→카카오→Supabase→/auth/callback(1번 skip 규칙, 3번 확인 화면도 /auth/ 제외)이라 충돌 없음.
+- 남은 일(Ren): 본인 카카오 계정으로 한 번 가입 시험(동의 화면 → /onboarding 까지).
