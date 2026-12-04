@@ -22,7 +22,7 @@ export default async function AdminProxyPage(props: { searchParams: Promise<{ f?
   const { f = "" } = await props.searchParams;
   const supabase = await createServerSupabase();
   let q = supabase.from("proxy_requests")
-    .select(`id, status, note, order_id, quote_item_price, quote_total, created_at,
+    .select(`id, status, note, order_id, quote_item_price, quote_total, created_at, variant_name,
       external_items(source, source_id, title, price, images), profiles!proxy_requests_user_id_fkey(nickname)`)
     .order("created_at", { ascending: true }).limit(150);
   // 고객 취소 요청(0025 컬럼) — 미적용이면 빈 목록
@@ -38,7 +38,7 @@ export default async function AdminProxyPage(props: { searchParams: Promise<{ f?
   else q = q.in("status", OPEN);
   const { data } = await q;
   const rows = (data ?? []) as unknown as {
-    id: string; status: string; note: string; order_id: string | null; quote_item_price: number | null; quote_total: number | null; created_at: string;
+    id: string; status: string; note: string; order_id: string | null; quote_item_price: number | null; quote_total: number | null; created_at: string; variant_name: string | null;
     external_items: { source: string; source_id: string; title: string; price: number; images: string[] } | null; profiles: { nickname: string } | null;
   }[];
 
@@ -66,6 +66,7 @@ export default async function AdminProxyPage(props: { searchParams: Promise<{ f?
                     <Thumb src={it?.images?.[0]} />
                     <span className="min-w-0">
                       <Link href={`/proxy/${r.id}`} className="a-link block max-w-[220px] truncate">{it?.title ?? "상품"}</Link>
+                      {r.variant_name && <span className="block max-w-[220px] text-[13px] font-bold text-tomo-coral-deep" data-option>옵션: {r.variant_name}</span>}
                       <span className="a-muted block text-[12px]">{it ? SOURCE_LABEL[it.source as MarketSource] : ""}{r.order_id && <Link href={`/order/${r.order_id}`} className="a-link ml-1.5">주문 ↗</Link>}</span>
                     </span>
                   </span>

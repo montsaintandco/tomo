@@ -12,6 +12,7 @@ import PayNotice from "@/components/PayNotice";
 import { Suspense } from "react";
 import { rows as safeRows } from "@/lib/safe";
 import { formatPrice } from "@/lib/currency";
+import OptionTag from "@/components/OptionTag";
 
 // 개인 화면 — 색인 안 함. 없는 id 는 proxy.ts 가 스트리밍 전에 404 로 돌린다
 export const metadata = { robots: { index: false, follow: false } };
@@ -25,7 +26,7 @@ export default async function OrderReceiptPage(props: { params: Promise<{ id: st
 
   const [{ data: o }, { data: reqs }, refundRes] = await Promise.all([
     supabase.from("proxy_orders").select("*").eq("id", id).maybeSingle(),
-    supabase.from("proxy_requests").select("id, status, external_items(source, title, title_translated, images)").eq("order_id", id),
+    supabase.from("proxy_requests").select("id, status, variant_name, external_items(source, title, title_translated, images)").eq("order_id", id),
     supabase.from("refunds").select("id, amount, currency, status, created_at").eq("proxy_order_id", id).neq("status", "void").order("created_at"),   // 0025 전이면 빈 목록
   ]);
   const refunds = safeRows(refundRes) as { id: string; amount: number; currency: Currency; status: string; created_at: string }[];
@@ -63,6 +64,7 @@ export default async function OrderReceiptPage(props: { params: Promise<{ id: st
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-1 text-[13px] text-ink">{it?.title_translated || it?.title}</p>
+                    {r.variant_name && <OptionTag lang={lang} name={r.variant_name} />}
                     <p className="text-[12px] text-ink-soft">{it ? t(lang, `source.${it.source}`) : ""} · {t(lang, `pstatus.${r.status}` as I18nKey)}</p>
                   </div>
                 </Link>

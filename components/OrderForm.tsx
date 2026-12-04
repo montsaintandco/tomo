@@ -10,6 +10,7 @@ import { formatPrice, convertPrice } from "@/lib/currency";
 import Link from "next/link";
 import PolicyNote from "@/components/PolicyNote";
 import type { Addr } from "@/components/AddressBook";
+import OptionTag from "@/components/OptionTag";
 
 type Ship = { name: string; phone: string; postal: string; address: string; note: string };
 const METHODS_KRW = ["card", "kakao_pay", "naver_pay"] as const;
@@ -45,7 +46,7 @@ export default function OrderForm({ lang, rows: initialRows, totals: initialTota
   const [addressId, setAddressId] = useState<string | null>(first?.id ?? null);
   const [pccc, setPccc] = useState(first?.pccc ?? "");
   const [method, setMethod] = useState<string>("card");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => initialRows.some((r) => !!r.option)); // 옵션 줄이 있으면 펼쳐서 고른 옵션을 결제 전에 보인다
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
@@ -95,7 +96,7 @@ export default function OrderForm({ lang, rows: initialRows, totals: initialTota
                 <li key={r.id} className="flex items-center gap-3 text-[13px]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {r.image && <img src={r.image} alt="" className="h-10 w-10 rounded-thumb object-cover" />}
-                  <span className="line-clamp-1 flex-1 text-ink">{r.title}</span>
+                  <span className="min-w-0 flex-1"><span className="line-clamp-1 text-ink">{r.title}</span>{r.option && <OptionTag lang={lang} name={r.option} />}</span>
                   <span className="tnum font-bold text-ink">{formatPrice(r.currency === totals.currency ? r.price : convertPrice(r.price, r.currency, rate), totals.currency, lang)}</span>
                 </li>
               ))}

@@ -54,10 +54,16 @@ describe("메루카리 Shops", () => {
     expect(missingFields(d)).toEqual([]);
   });
 
-  it("옵션 둘 이상 — 「구경만」(옵션), 구매자 지정 경고로 섞이지 않음", () => {
+  it("옵션 둘 이상(구조 읽음) — 고를 옵션으로 낸다(12/04 후반: 옵션 구매 지원)", () => {
     const d = mercariShopsDetail(SHOP_OPTIONS);
+    expect(d.unbuyable).toBeUndefined();
+    expect(d.variants?.map((v) => v.name)).toEqual(["ブラック", "グレー", "ネイビー"]);
+    expect(unbuyableKind(d)).toBeNull();
+  });
+
+  it("옵션 구조를 못 읽으면 「구경만」(옵션), 구매자 지정 경고로 섞이지 않음", () => {
+    const d = mercariShopsDetail({ ...SHOP_OPTIONS, productDetail: { ...SHOP_OPTIONS.productDetail, variants: undefined } });
     expect(d.unbuyable).toBe(UNBUYABLE_OPTIONS);
-    expect(d.extra.옵션).toBe("ブラック / グレー / ネイビー");
     expect(unbuyableKind(d)).toBe("options");
     expect(ruleFlags(d)).not.toContain("buyer_only");
   });
@@ -79,8 +85,8 @@ describe("메루카리 Shops", () => {
     expect(await loadItemResult("mercari", "AAAAAAAAAAAAAAAAAAAAAA")).toEqual({ item: null, gone: true });
   });
 
-  it("옵션 상품은 장바구니·대행 신청에서 거부(409 options), 결제 직전 재확인도 막는다", async () => {
-    fetchWithRetry.mockResolvedValue(res(SHOP_OPTIONS));
+  it("옵션 구조를 못 읽는 상품은 장바구니·대행 신청에서 거부(409 options), 결제 직전 재확인도 막는다", async () => {
+    fetchWithRetry.mockResolvedValue(res({ ...SHOP_OPTIONS, productDetail: { ...SHOP_OPTIONS.productDetail, variants: "x" } }));
     const r = await upsertExternalItem({} as never, "mercari", "2JZykvxJS8w3vdMxQA9bK2", {}, { allowClientSnapshot: true });
     expect(r).toMatchObject({ status: 409, code: "options" });
     const d = recheckDecision(880, { price: 880, status: "active", fetchedAt: new Date().toISOString() }, { price: 880, soldOut: false, options: true }, Date.now());

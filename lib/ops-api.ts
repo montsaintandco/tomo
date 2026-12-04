@@ -35,7 +35,8 @@ const statusOf = (admin: SupabaseClient, table: string, id: string, col = "statu
   return data ? String((data as unknown as Record<string, unknown>)[col]) : null;
 };
 
-const PROXY_COLS = `id, status, center, quote_item_price, quote_fee, quote_shipping, quote_total, intl_tracking, note, cancel_reason, cancel_requested_at,
+// variant_id·variant_name(0062) = 고객이 고른 옵션(메루카리 Shops). 운영자는 이 옵션을 사야 한다 — 에어쉽 연결 화면이 「옵션: <원문>」으로 보인다
+const PROXY_COLS = `id, status, center, variant_id, variant_name, quote_item_price, quote_fee, quote_shipping, quote_total, intl_tracking, note, cancel_reason, cancel_requested_at,
   refund_amount, order_id, created_at, updated_at, external_items(title, title_translated, url, source, price, currency),
   customer:profiles!proxy_requests_user_id_fkey(id, nickname), proxy_orders(code, status, currency, total, paid_krw)`;
 const TX_COLS = `id, code, status, center, is_cross_border, meetup, item_price, intl_shipping_fee, platform_fee, currency, paid_krw, refund_pending,
@@ -329,7 +330,7 @@ const proxyDetail: Handler = async ({ admin }, [id]) => {
   const orderId = (item as { order_id: string | null }).order_id;
   const [order, siblings, refunds, previews] = orderId ? await Promise.all([
     admin.from("proxy_orders").select("id, code, status, currency, subtotal, intl_shipping, service_fee, total, rate, paid_krw, payment_method, ship_name, ship_phone, ship_postal, ship_address, ship_note, ship_pccc, created_at, updated_at").eq("id", orderId).maybeSingle(),
-    admin.from("proxy_requests").select("id, status, center, quote_total, cancel_requested_at, external_items(title, price, currency)").eq("order_id", orderId).order("created_at"),
+    admin.from("proxy_requests").select("id, status, center, quote_total, cancel_requested_at, variant_name, external_items(title, price, currency)").eq("order_id", orderId).order("created_at"),
     admin.from("refunds").select("id, status, amount, currency, amount_krw, is_full, reason, attempts, last_error, created_at, done_at").eq("proxy_order_id", orderId).order("created_at"),
     loadCancelPreviews(admin, [orderId]),
   ]) : [null, null, null, {} as Record<string, never>];

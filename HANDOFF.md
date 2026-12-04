@@ -450,3 +450,15 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
   - 알림: 보이는 소스의 실패마다 `ops_emit('cron.failed', code='market_health:<점검>:<사유>', path=/admin/errors)`. dedupe 키 `market:<점검>:<사유>:<6시간 칸>` → 같은 점검·같은 사유는 6시간에 1번. 에어쉽은 cron.failed 를 이미 받는다(새 이벤트 종류·에어쉽 수정 없음). 숨김 소스(야후옥션)·건너뜀은 알림 없음.
   - 화면: /admin/errors 맨 위 「마켓 파서 상태」(점검별 상태·단서·마지막 성공). 운영 API `GET /api/ops/health` 에 `market {checked_at, ok, down[], checks{}}` 칸.
   - 되돌리기: ops-outbox 의 `after(...)` 한 줄을 지우면 정기 점검이 멈춘다(기록·화면은 그대로).
+
+## 2026-12-04 메루카리 Shops 옵션 구매·야후옥션 주소 붙여넣기 「구경만」 (Ren 「전부 ㄱ」)
+- **옵션 구매(0062)**: Shops 상세의 variants(옵션 번호·원문 라벨·재고. 옵션별 가격 칸은 실측 18상품 74옵션에 없음 → 상품 가격, 칸이 오면 그 값)를 `MarketItemDetail.variants` 로 낸다(둘 이상일 때만). 구조를 못 읽으면(variants 누락·빈 배열·라벨/번호 겹침·재고 칸 없음) 예전처럼 「구경만」(UNBUYABLE_OPTIONS).
+  - 상세: 옵션 고르기(`components/detail/OptionPicker.tsx`, 원문 크게 + 번역 괄호, 품절 옵션 비활성, 옵션별 가격이 다를 때만 가격). 고르기 전엔 담기·바로 구매 비활성(`tomo:option` 이벤트로 하단 바 CartButtons 에 알림).
+  - 저장: `cart_items` 에 `id`(줄 번호)·`variant_id`(없으면 '')·`variant_name`, 기본키 (user, 상품, 옵션). 트리거 `cart_items_variant_guard` 가 옵션 없이 옵션 상품 담기·없는 옵션을 거절하고 이름을 원문으로 채운다. `external_items.variants` 가 금액·재고 정본(담기·재확인이 service_role 로 적음, Shops 번호만).
+  - 주문: `/order?items=` 와 `/api/order` 의 번호 = 장바구니 줄 번호. `create_proxy_order` 는 옛 호출(상품 번호)도 옵션 없는 줄로 받는다(시그니처 그대로). 금액 = `cart_line_price`(옵션 가격, 품절·없음 거절 — lib/cart-line.ts 와 같은 규칙). `proxy_requests.variant_id·variant_name·quote_item_price(옵션 가격)` 스냅샷. 결제 확정(`mark_proxy_order_paid`)은 산 옵션 줄만 장바구니에서 지운다. 알림 제목 뒤 「 [옵션]」(`notify_proxy`).
+  - 결제 직전 재확인(`lib/price-check.ts liveForLine`): 그 옵션의 가격·재고. 옵션 품절·없어짐 = sold, 옵션 없는 줄인데 상품이 옵션 상품 = options(막힘). 오래된 대기 주문 재결제도 대행 요청 단위로 본다.
+  - 대행 신청(견적, `/api/proxy`)은 옵션 칸이 없어 옵션 상품을 거절(409 option_required) — 옵션 상품은 장바구니로만.
+  - 표시: 장바구니·주문서(옵션 줄이 있으면 펼침)·주문 상세·대행 상세·어드민 주문/대행 목록 「옵션: <원문>」, 운영 API 대행 행 `variant_id·variant_name`(docs/aaa/12 9.4). 해외 찜은 상품 단위 그대로.
+  - 리허설: docs/aaa/20-rehearsal-0062.sql(운영 DB begin…rollback, 17단언 PASS, 결함 주입 4종 모두 잡힘), 되돌리기 docs/aaa/20-rollback-0062.sql. 바꾼 함수 3개 밖 public 함수 189개 md5 묶음 적용 전후 같음.
+  - 배포 틈: DB 를 먼저 적용하면 새 코드가 뜰 때까지 옛 코드의 장바구니 담기(onConflict user,item)가 실패한다(몇 분). 주문·결제 확정은 옛 호출 경로로 계속 된다.
+- **야후옥션 주소·번호 붙여넣기**: 검색창에 `auctions.yahoo.co.jp/jp/auction/<번호>` 또는 경매 번호(영문 1자 a~y + 숫자 9~10자리)를 넣으면 `/global/yahoo_auction/<번호>` 「경매 · 구경만」(제목·현재가·마감·사진, 구매·입찰·찜·최근 본 상품·비슷한 상품 없음). 상세 HTML 1번만 부른다(판매자 다른 상품 호출은 뺐다). 크롤러는 부르지 않는다(기존 BOT_UA). 429·403·차단 화면(現在表示できません, 500·404)이면 10분 쉼(aucPause). 차단 화면은 「없음」이 아니라 「지금 이 마켓 상품을 불러오지 못했어요」(isGoneError). LIVE_SOURCES 는 그대로 — 검색 결과·추천에 야후옥션을 섞지 않는다.

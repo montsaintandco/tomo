@@ -9,9 +9,12 @@ import { parseMarketUrl } from "@/lib/market/url";
 import { isMarketImageUrl } from "@/lib/url-guard";
 import { report } from "@/lib/observe";
 import { UNBUYABLE_OPTIONS } from "@/lib/unbuyable";
+import { lineVerdict, readVariants } from "@/lib/cart-line";
 
 // 마켓이 「없다」고 답한 실패(삭제·종료·잘못된 번호, 400 = 마켓이 잘못된 번호라고 답함(Shops 번호는 12/04 부터 Shops API 로 읽는다)) — 그 밖(차단·시간 초과·형식 변경)은 일시 오류
 export function isGoneError(msg: string): boolean {
+  // 차단 화면이 404 로 오기도 한다(야후 現在表示できません, 2026-12-04) — 그건 「없음」이 아니라 일시 오류(health.ts classify 와 같은 순서)
+  if (/\b(429|403)\b|차단|現在表示できません|Access Denied|Too Many Requests/i.test(msg)) return false;
   return / 40[04]\b|찾을 수 없어요|잘못된 상품 번호/.test(msg);
 }
 
@@ -46,8 +49,8 @@ export async function upsertExternalItem(
   source: MarketSource,
   sourceId: string,
   body: { title?: unknown; url?: unknown; images?: unknown; sellerName?: unknown },
-  opts: { allowClientSnapshot: boolean }
-): Promise<{ id: string } | { error: string; status: number; code?: "auction" | "options" }> {
+  opts: { allowClientSnapshot: boolean; variantId?: string }
+): Promise<{ id: string } | { error: string; status: number; code?: "auction" | "options" | "option_required" | "option_sold" }> {
   const live = LIVE_SOURCES.includes(source) ? await loadItem(source, sourceId) : null;
   const now = new Date().toISOString();
   // 경매(입찰형)는 현재가로 살 수 없다 — 담기·대행 신청 모두 거부(B0). 스냅샷도 적지 않는다:
@@ -55,6 +58,13 @@ export async function upsertExternalItem(
   if (live?.auction) return { error: "경매 상품은 지금 지원하지 않아요", status: 409, code: "auction" };
   // 옵션을 골라야 하는 Shops 상품 — 장바구니·대행 신청 모두 거부(옵션 칸이 없어 잘못 사는 사고 방지). 스냅샷도 적지 않는다(경매와 같은 이유)
   if (live?.unbuyable === UNBUYABLE_OPTIONS) return { error: "옵션을 골라야 하는 상품은 지금 지원하지 않아요", status: 409, code: "options" };
+  // 옵션 상품(둘 이상): 장바구니는 고른 옵션 번호가 있어야 하고 그 옵션이 팔고 있어야 한다. 대행 신청(견적)은 옵션 칸이 없어 거부
+  if (live && (live.variants?.length ?? 0) > 1) {
+    const v = lineVerdict(live.price, live.variants, opts.variantId);
+    if (!v.ok) return v.reason === "option_required"
+      ? { error: "옵션을 골라 주세요", status: 409, code: "option_required" }
+      : { error: "고른 옵션은 품절이거나 없어졌어요", status: 409, code: "option_sold" };
+  }
 
   if (live) {
     const { data, error } = await admin.from("external_items").upsert({
@@ -62,13 +72,16 @@ export async function upsertExternalItem(
       price: Math.round(live.price), currency: SOURCE_CURRENCY[source],
       images: live.images.slice(0, 8), seller_name: live.sellerName ?? "",
       status: live.soldOut ? "sold" : "active", fetched_at: now,
+      variants: (live.variants?.length ?? 0) > 1 ? live.variants : null, // 0062 — DB 주문 금액·재고 판정의 정본
     }, { onConflict: "source,source_id" }).select("id").single();
     if (error) return { error: error.message, status: 400 };
     if (live.soldOut && !opts.allowClientSnapshot) return { error: "품절된 상품이에요", status: 409 }; // 카트는 자동 결제라 품절은 담기 단계에서 거부
     return { id: data.id };
   }
 
-  const { data: cached } = await admin.from("external_items").select("id").eq("source", source).eq("source_id", sourceId).maybeSingle();
+  const { data: cached } = await admin.from("external_items").select("id, variants").eq("source", source).eq("source_id", sourceId).maybeSingle();
+  // 옵션 상품 캐시인데 옵션을 안 골랐으면 거부(대행 신청 경로는 옵션 칸이 없다). 고른 옵션은 cart_items 트리거(0062)가 확인한다
+  if (cached && readVariants(cached.variants).length > 1 && !opts.variantId) return { error: "옵션을 골라 주세요", status: 409, code: "option_required" };
   if (cached) return { id: cached.id }; // 가격·fetched_at은 건드리지 않음 — RPC의 stale 가드가 이어서 적용
 
   if (opts.allowClientSnapshot) {

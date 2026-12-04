@@ -40,8 +40,13 @@ export type MarketAuctionInfo = {
   open: boolean;   // 입찰을 받는 중(판매 중 + 진행 상태)
 };
 
+// 옵션(메루카리 Shops variants, 2026-12-04 실측). name = 원문 라벨(displayName + size), price = 그 옵션 가격(마켓이 옵션별 가격을 안 주면 상품 가격).
+// external_items.variants(jsonb, 0062)에도 같은 모양으로 저장한다 — DB 의 주문 금액·재고 판정(cart_line_price)이 이 칸을 읽는다
+export type MarketVariant = { id: string; name: string; price: number; stock: number; sold: boolean };
+
 export type MarketItemDetail = MarketItem & {
   auctionInfo?: MarketAuctionInfo;
+  variants?: MarketVariant[]; // 둘 이상일 때만 채운다(고를 옵션). 하나짜리·옵션 없는 상품은 비운다
   description: string;
   images: string[];
   sellerName: string;

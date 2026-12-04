@@ -9,8 +9,10 @@ import { proxyOrderTotal } from "@/lib/fees";
 import type { MarketSource } from "@/lib/market/types";
 import OrderSummary from "@/components/OrderSummary";
 import { TomoSymbol } from "@/components/Brand";
+import OptionTag from "@/components/OptionTag";
 
-export type CartRow = { id: string; sourceId: string; title: string; source: MarketSource; price: number; currency: Currency; image: string | null; stale: boolean };
+// id = 장바구니 줄 번호(cart_items.id, 0062). option = 고른 옵션 원문(메루카리 Shops)
+export type CartRow = { id: string; sourceId: string; title: string; source: MarketSource; price: number; currency: Currency; image: string | null; stale: boolean; option?: string };
 
 export default function CartList({ lang, rows, viewerCurrency, rate }: { lang: Lang; rows: CartRow[]; viewerCurrency: Currency; rate: number }) {
   const selectable = rows.filter((r) => !r.stale);
@@ -25,7 +27,7 @@ export default function CartList({ lang, rows, viewerCurrency, rate }: { lang: L
   async function remove(ids: string[]) {
     setBusy(true);
     const supabase = createBrowserSupabase();
-    await supabase.from("cart_items").delete().in("external_item_id", ids);
+    await supabase.from("cart_items").delete().in("id", ids);
     const { count } = await supabase.from("cart_items").select("*", { count: "exact", head: true });
     window.dispatchEvent(new CustomEvent("tomo:cart", { detail: count ?? 0 }));
     setBusy(false); router.refresh();
@@ -58,6 +60,7 @@ export default function CartList({ lang, rows, viewerCurrency, rate }: { lang: L
               <div className="min-w-0 flex-1">
                 {r.stale && <p className="mb-0.5 text-[11px] font-bold text-tomo-coral-deep">{t(lang, "cart.changed")}</p>}
                 <p className="line-clamp-2 text-[13px] text-ink">{r.title}</p>
+                {r.option && <OptionTag lang={lang} name={r.option} />}
                 <p className="mt-0.5 text-[12px] text-ink-soft">{t(lang, `source.${r.source}`)} · <span className="tnum font-bold text-ink">
                   {formatPrice(r.currency === viewerCurrency ? r.price : convertPrice(r.price, r.currency, rate), viewerCurrency, lang)}</span></p>
               </div>

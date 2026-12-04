@@ -19,7 +19,7 @@ type Order = {
   id: string; code: string | null; status: string; currency: string; subtotal: number; intl_shipping: number; service_fee: number; total: number; payment_method: string;
   ship_name: string; ship_address: string; created_at: string; profiles: { nickname: string } | null; proxy_requests: { count: number }[];
 };
-type Item = { id: string; status: string; updated_at: string; intl_tracking: string | null; external_items: { title: string; images: string[] } | null };
+type Item = { id: string; status: string; updated_at: string; intl_tracking: string | null; variant_name: string | null; external_items: { title: string; images: string[] } | null };
 
 // 대행 주문(카트 결제 단위) — 페이지 넘김·URL 필터. 행의 「상세」는 오른쪽 시트(?open=)에서 항목별 상태를 바꾼다(0037)
 export default async function AdminOrdersPage(props: { searchParams: Promise<{ status?: string; page?: string; open?: string; q?: string }> }) {
@@ -104,7 +104,7 @@ async function OrderSheet({ id, closeHref }: { id: string; closeHref: string }) 
   const supabase = await createServerSupabase();
   const [orderRes, itemRes, transRes] = await Promise.all([
     supabase.from("proxy_orders").select("id, code, status, currency, total, created_at, profiles!proxy_orders_user_id_fkey(nickname)").eq("id", id).maybeSingle(),
-    supabase.from("proxy_requests").select("id, status, updated_at, intl_tracking, external_items(title, images)").eq("order_id", id).order("created_at"),
+    supabase.from("proxy_requests").select("id, status, updated_at, intl_tracking, variant_name, external_items(title, images)").eq("order_id", id).order("created_at"),
     supabase.from("admin_order_transitions").select("from_status, to_status, kind"),
   ]);
   const o = orderRes.data as unknown as { id: string; code: string | null; status: string; currency: string; total: number; created_at: string; profiles: { nickname: string } | null } | null;
@@ -136,6 +136,8 @@ async function OrderSheet({ id, closeHref }: { id: string; closeHref: string }) 
                 <Thumb src={it.external_items?.images?.[0]} />
                 <div className="min-w-0 flex-1">
                   <Link href={`/proxy/${it.id}`} className="a-link block truncate">{it.external_items?.title ?? "상품"}</Link>
+                  {/* 옵션 상품(0062) — 메루카리에서 이 옵션을 사야 한다. 원문 그대로 */}
+                  {it.variant_name && <span className="block text-[13px] font-bold text-tomo-coral-deep" data-option>옵션: {it.variant_name}</span>}
                   <span className="flex flex-wrap items-center gap-1.5 text-[12px]">
                     <Pill tone={PROXY_META[it.status]?.tone}>{pLabel(it.status)}</Pill>
                     {stage && <AgeBadge since={it.updated_at} level={agingLevel(it.updated_at, stage, now)} now={now} />}

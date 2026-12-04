@@ -11,6 +11,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { rows as safeRows } from "@/lib/safe";
 import { loadCancelPreviews } from "@/lib/refunds";
+import OptionTag from "@/components/OptionTag";
 
 const STEPS = ["requested", "quoted", "approved", "paid", "purchasing", "center_received",
   "shipped_international", "delivered", "completed"] as const;
@@ -43,7 +44,7 @@ export default async function ProxyDetailPage(props: { params: Promise<{ id: str
   const lang: Lang = viewer.language;
 
   const { data } = await supabase.from("proxy_requests")
-    .select(`id, status, note, center, intl_tracking, user_id, order_id,
+    .select(`id, status, note, center, intl_tracking, user_id, order_id, variant_name,
       quote_item_price, quote_fee, quote_shipping, quote_total,
       external_items(source, source_id, title, title_translated, price, currency, images, url)`)
     .eq("id", params.id).maybeSingle();
@@ -86,6 +87,7 @@ export default async function ProxyDetailPage(props: { params: Promise<{ id: str
           </div>
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 text-sm text-ink">{item.title_translated || item.title}</p>
+            {data.variant_name && <OptionTag lang={lang} name={data.variant_name} className="text-[13px]" />}
             <p className="mt-0.5 text-xs text-ink-soft">
               {t(lang, `source.${item.source as MarketSource}`)} · <span className="tnum font-bold text-ink">{formatPrice(item.price, item.currency, lang)}</span>
             </p>

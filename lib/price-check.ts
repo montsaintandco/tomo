@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadItem } from "./market/item";
 import { UNBUYABLE_OPTIONS } from "./unbuyable";
+import { isShopsId } from "./market/mercari";
 import { LIVE_SOURCES, type MarketSource, type MarketItemDetail } from "./market/types";
 
 // 결제 직전 재확인(03#9). /api/order 가 create_proxy_order 전에 부른다.
@@ -38,9 +39,23 @@ export function recheckDecision(seen: number, cached: Cached, live: Live, now: n
   return { kind: "ok", price };
 }
 
+// 다시 읽은 상세 → 이 줄의 Live. 옵션 줄은 「그 옵션」의 가격·재고(없어졌으면 품절), 옵션 없는 줄인데 상품이 옵션 상품이면 options(막힘)
+export function liveForLine(live: MarketItemDetail | null, variantId: string | null | undefined): Live {
+  if (!live) return null;
+  const base = { price: live.price, soldOut: !!live.soldOut, auction: !!live.auction, options: live.unbuyable === UNBUYABLE_OPTIONS };
+  const multi = (live.variants?.length ?? 0) > 1;
+  if (!variantId) return multi ? { ...base, options: true } : base;
+  if (!multi) return { ...base, soldOut: true }; // 옵션을 골랐는데 상품에 옵션이 없어짐 = 그 옵션은 못 산다
+  const v = live.variants!.find((x) => x.id === variantId);
+  if (!v) return { ...base, soldOut: true };
+  return { ...base, price: v.price, soldOut: base.soldOut || v.sold || !(v.stock > 0) };
+}
+
 export const BLOCKING: readonly RecheckKind[] = ["up", "sold", "unverified", "auction", "options"];
 
-export type RecheckRow = { id: string; source: MarketSource; source_id: string; title: string; price: number; currency: "KRW" | "JPY"; status: string; fetched_at: string };
+// id = external_items.id(캐시를 고칠 때). line = 화면·바뀜 목록의 줄 번호(장바구니 줄·대행 요청, 없으면 id).
+// variant_id = 고른 옵션(없으면 상품 단위). price = 그 줄의 마지막 확인 가격(옵션이면 옵션 가격)
+export type RecheckRow = { id: string; line?: string; variant_id?: string | null; source: MarketSource; source_id: string; title: string; price: number; currency: "KRW" | "JPY"; status: string; fetched_at: string };
 export type RecheckChange = { id: string; title: string; kind: RecheckKind; from: number; to: number; currency: "KRW" | "JPY" };
 
 const CONCURRENCY = 4; // 마켓이 서버 IP 를 막지 않게 한 번에 4개씩
@@ -55,18 +70,21 @@ export async function recheckItems(admin: SupabaseClient, rows: RecheckRow[], se
     for (let j = 0; j < batch.length; j++) {
       const r = batch[j];
       const live: MarketItemDetail | null = lives[j];
-      const s = Number(seen[r.id]);
+      const key = r.line ?? r.id;
+      const s = Number(seen[key]);
       const shown = Number.isFinite(s) && s >= 0 ? s : r.price;
-      const d = recheckDecision(shown, { price: r.price, status: r.status, fetchedAt: r.fetched_at }, live ? { price: live.price, soldOut: !!live.soldOut, auction: !!live.auction, options: live.unbuyable === UNBUYABLE_OPTIONS } : null, now);
+      const d = recheckDecision(shown, { price: r.price, status: r.status, fetchedAt: r.fetched_at }, liveForLine(live, r.variant_id), now);
       const priced = !!live && Number.isFinite(live.price) && live.price > 0;
       // 경매는 fetched_at 을 새로 쓰지 않는다(다음 재확인이 마켓을 못 읽어도 신선한 캐시로 통과하지 않게)
+      // 옵션 상품은 variants(옵션별 가격·재고)도 같이 적는다 — DB create_proxy_order(0062)가 이 값으로 금액·품절을 다시 판정한다
       if (live && !live.auction && live.unbuyable !== UNBUYABLE_OPTIONS && (priced || live.soldOut)) {
         const { error } = await admin.from("external_items")
-          .update({ ...(priced ? { price: Math.round(live.price) } : {}), status: live.soldOut ? "sold" : "active", fetched_at: new Date(now).toISOString() })
+          .update({ ...(priced ? { price: Math.round(live.price) } : {}), status: live.soldOut ? "sold" : "active", fetched_at: new Date(now).toISOString(),
+            ...(r.source === "mercari" && isShopsId(r.source_id) ? { variants: (live.variants?.length ?? 0) > 1 ? live.variants : null } : {}) })
           .eq("id", r.id);
         if (error) throw new Error(`recheck write failed: ${error.message}`);
       }
-      out.push({ id: r.id, title: r.title, kind: d.kind, from: shown, to: d.price, currency: r.currency });
+      out.push({ id: key, title: r.title, kind: d.kind, from: shown, to: d.price, currency: r.currency });
     }
   }
   return out;

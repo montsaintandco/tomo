@@ -6,14 +6,19 @@ import { t, type Lang } from "@/lib/i18n";
 import { apiError, reqLang } from "@/lib/api-error";
 import { allow } from "@/lib/ratelimit";
 import { recheckItems, BLOCKING, ORDER_FRESH_MS, type RecheckRow, type RecheckChange } from "@/lib/price-check";
+import { linePrice } from "@/lib/cart-line";
 
 export const runtime = "nodejs";
 
 type Method = PayMethod;
 const METHODS: Method[] = ["card", "kakao_pay", "naver_pay"];
 type Supa = Awaited<ReturnType<typeof createServerSupabase>>;
-type ItemJoin = { id: string; source: RecheckRow["source"]; source_id: string; title: string; title_translated: string | null; price: number; currency: "KRW" | "JPY"; status: string; fetched_at: string } | null;
-const toRow = (it: NonNullable<ItemJoin>): RecheckRow => ({ ...it, title: it.title_translated || it.title });
+type ItemJoin = { id: string; source: RecheckRow["source"]; source_id: string; title: string; title_translated: string | null; price: number; currency: "KRW" | "JPY"; status: string; fetched_at: string; variants?: unknown } | null;
+const ITEM_COLS = "id, source, source_id, title, title_translated, price, currency, status, fetched_at, variants";
+// 줄 → 재확인 행. 가격은 그 줄의 가격(옵션이면 옵션 가격, lib/cart-line — DB cart_line_price 와 같은 규칙)
+const toRow = ({ variants, ...it }: NonNullable<ItemJoin>, line?: string, variantId?: string | null): RecheckRow =>
+  ({ ...it, title: it.title_translated || it.title, line, variant_id: variantId || null, price: linePrice(it.price, variants, variantId).price });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // create_proxy_order 오류 → 사용자 언어 문구. 모르는 오류는 일반 문구(내부 메시지는 보이지 않는다)
 function rpcError(lang: Lang, msg: string) {
@@ -22,6 +27,8 @@ function rpcError(lang: Lang, msg: string) {
   if (msg.includes("address required")) return apiError(lang, "pay.err.address");
   if (msg.includes("empty order")) return apiError(lang, "pay.err.emptyOrder");
   if (msg.includes("rate missing")) return apiError(lang, "pay.err.notReady", 503);
+  if (msg.includes("option required")) return apiError(lang, "pay.err.optionRequired", 409);
+  if (msg.includes("option sold") || msg.includes("option gone")) return apiError(lang, "pay.err.optionSold", 409);
   return apiError(lang, "pay.err.order");
 }
 
@@ -42,13 +49,13 @@ async function recheck(lang: Lang, rows: RecheckRow[], seen: Record<string, unkn
 // 바뀜 항목이 있으면 이 주문은 결제하지 않고, 취소 뒤 장바구니에서 다시 주문하게 한다(장바구니는 결제 확정 때만 비워진다).
 async function recheckOrder(supabase: Supa, lang: Lang, orderId: string) {
   const { data } = await supabase.from("proxy_requests")
-    .select("quote_item_price, external_items(id, source, source_id, title, title_translated, price, currency, status, fetched_at)").eq("order_id", orderId);
+    .select(`id, variant_id, quote_item_price, external_items(${ITEM_COLS})`).eq("order_id", orderId);
   const seen: Record<string, number> = {};
   const rows = (data ?? []).flatMap((r) => {
     const it = r.external_items as unknown as ItemJoin;
     if (!it) return [];
-    seen[it.id] = r.quote_item_price;
-    return [toRow(it)];
+    seen[r.id] = r.quote_item_price; // 줄 = 대행 요청(같은 상품의 다른 옵션이 한 주문에 있을 수 있다)
+    return [toRow(it, r.id, r.variant_id)];
   });
   if (rows.length === 0) return apiError(lang, "pay.err.notPayable");
   return recheck(lang, rows, seen);
@@ -81,10 +88,20 @@ export async function POST(req: Request) {
     const ids = Array.isArray(body.itemIds) ? [...new Set((body.itemIds as unknown[]).filter((x): x is string => typeof x === "string"))] : [];
     if (ids.length === 0) return apiError(lang, "pay.err.emptyOrder");
     if (ids.length > 50 || !allow(`order:${auth.user.id}`, 10)) return apiError(lang, "pay.err.busy", 429); // 재파싱이 마켓을 부르므로 한도
-    const { data: cart } = await supabase.from("cart_items")
-      .select("external_items(id, source, source_id, title, title_translated, price, currency, status, fetched_at)")
-      .eq("user_id", auth.user.id).in("external_item_id", ids);
-    const rows = (cart ?? []).flatMap((c) => { const it = c.external_items as unknown as ItemJoin; return it ? [toRow(it)] : []; });
+    // ids = 장바구니 줄 번호(cart_items.id, 0062). 옛 화면이 보낸 상품 번호는 옵션 없는 줄로 푼다(DB create_proxy_order 와 같은 규칙)
+    if (ids.some((x) => !UUID.test(x))) return apiError(lang, "pay.err.notInCart", 409);
+    const sel = `id, external_item_id, variant_id, external_items(${ITEM_COLS})`;
+    const [byLine, byItem] = await Promise.all([
+      supabase.from("cart_items").select(sel).eq("user_id", auth.user.id).in("id", ids),
+      supabase.from("cart_items").select(sel).eq("user_id", auth.user.id).in("external_item_id", ids).eq("variant_id", ""),
+    ]);
+    type Line = { id: string; external_item_id: string; variant_id: string; external_items: unknown };
+    const lines = new Map<string, { req: string; c: Line }>(); // 줄 번호 → 요청 번호(같은 줄을 두 번 담지 않는다)
+    for (const x of ids) {
+      const c = ((byLine.data ?? []) as Line[]).find((r) => r.id === x) ?? ((byItem.data ?? []) as Line[]).find((r) => r.external_item_id === x);
+      if (c && !lines.has(c.id)) lines.set(c.id, { req: x, c });
+    }
+    const rows = [...lines.values()].flatMap(({ req, c }) => { const it = c.external_items as ItemJoin; return it ? [toRow(it, req, c.variant_id)] : []; });
     if (rows.length !== ids.length) return apiError(lang, "pay.err.notInCart", 409);
     const seen = body.seen && typeof body.seen === "object" ? (body.seen as Record<string, unknown>) : {};
     const stop = await recheck(lang, rows, seen);
@@ -92,7 +109,7 @@ export async function POST(req: Request) {
     const book = await prepareAddress(supabase, auth.user.id, profile?.country === "KR", ship, body.addressId, lang);
     if ("error" in book) return NextResponse.json({ error: book.error }, { status: 400 });
     const { data, error } = await supabase.rpc("create_proxy_order", {
-      p_item_ids: ids, p_method: method,
+      p_item_ids: [...lines.keys()], p_method: method,
       p_ship_name: String(ship.name ?? ""), p_ship_phone: String(ship.phone ?? ""), p_ship_postal: String(ship.postal ?? ""),
       p_ship_address: String(ship.address ?? ""), p_ship_note: String(ship.note ?? "").slice(0, 300),
     });

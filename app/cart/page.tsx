@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n";
 import CartList, { type CartRow } from "@/components/CartList";
 import type { MarketSource } from "@/lib/market/types";
 import type { Currency } from "@/lib/currency";
+import { linePrice } from "@/lib/cart-line";
 
 export const metadata: Metadata = { title: "장바구니", robots: { index: false } };
 
@@ -21,13 +22,15 @@ export default async function CartPage() {
   const lang = viewer.language;
 
   const { data } = await supabase.from("cart_items")
-    .select("external_item_id, created_at, external_items(source, source_id, title, title_translated, price, currency, images, status, fetched_at)")
+    .select("id, variant_id, variant_name, created_at, external_items(source, source_id, title, title_translated, price, currency, images, status, fetched_at, variants)")
     .order("created_at", { ascending: false });
   const rows: CartRow[] = (data ?? []).flatMap((c) => {
-    const it = c.external_items as unknown as { source: MarketSource; source_id: string; title: string; title_translated: string | null; price: number; currency: Currency; images: string[]; status: string; fetched_at: string } | null;
+    const it = c.external_items as unknown as { source: MarketSource; source_id: string; title: string; title_translated: string | null; price: number; currency: Currency; images: string[]; status: string; fetched_at: string; variants: unknown } | null;
     if (!it) return [];
-    return [{ id: c.external_item_id, sourceId: it.source_id, title: it.title_translated || it.title, source: it.source, price: it.price, currency: it.currency,
-      image: it.images[0] ?? null, stale: isStale(it.status, it.fetched_at) }];
+    // 줄 = 장바구니 줄(0062). 옵션 줄은 그 옵션 가격, 옵션이 품절·없어졌거나 옵션을 안 고른 옵션 상품이면 「바뀜」으로 막는다
+    const lp = linePrice(it.price, it.variants, c.variant_id);
+    return [{ id: c.id, sourceId: it.source_id, title: it.title_translated || it.title, source: it.source, price: lp.price, currency: it.currency,
+      image: it.images[0] ?? null, stale: isStale(it.status, it.fetched_at) || lp.blocked, option: c.variant_name || undefined }];
   });
 
   return (

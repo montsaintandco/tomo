@@ -44,6 +44,7 @@ import MarketBidPanel from "@/components/market-bid/MarketBidPanel";
 import { loadMbPanel } from "@/lib/market-bid-panel.server";
 import { marketBidEnabled } from "@/lib/market-bid";
 import { nowMs } from "@/lib/admin-aging";
+import OptionPicker from "@/components/detail/OptionPicker";
 
 // 파서가 원문 키로 주는 부가정보 라벨 → 화면 언어 키. 모르는 키는 원문 그대로 보인다
 const EXTRA_LABEL: Record<string, I18nKey> = {
@@ -142,10 +143,13 @@ export default async function ExternalItemPage(props: {
   const viewer = await getViewerOrGuest(supabase);
   const lang: Lang = viewer.language;
 
+  // 야후옥션은 LIVE_SOURCES 밖(검색·추천에 안 나온다). 사람이 주소·번호를 붙여넣어 온 경우만 상세를 1번 읽어 「경매 · 구경만」으로 보인다(2026-12-04).
+  // 구매·입찰 버튼·찜·최근 본 상품·비슷한 상품(야후 검색 호출)은 없다. 못 읽으면(차단 500 등) 404 대신 「불러오지 못했어요」
+  const viewOnly = source === "yahoo_auction";
   // 라이브 파싱과 캐시 조회를 동시에 — 캐시는 파서 실패·한국 소스 어드민 등록분 폴백
   const [{ item: live, gone }, { data: cached }] = await Promise.all([
     // 크롤러는 마켓을 부르지 않는다(캐시만) — 크롤이 몰리면 서버 IP 가 마켓에 차단된다(2026-12-03 야후 429). 상세는 noindex 라 본문이 없어도 된다
-    !LIVE_SOURCES.includes(source) ? Promise.resolve({ item: null, gone: true })
+    !LIVE_SOURCES.includes(source) && !viewOnly ? Promise.resolve({ item: null, gone: true })
       : BOT_UA.test((await headers()).get("user-agent") ?? "") ? Promise.resolve({ item: null, gone: false })
       : loadItemResult(source, params.id),
     supabase.from("external_items").select("*").eq("source", source).eq("source_id", params.id).maybeSingle(),
@@ -170,7 +174,8 @@ export default async function ExternalItemPage(props: {
     ? formatPrice(convertPrice(item.price, item.currency, viewer.rate), viewer.currency, lang)
     : formatPrice(item.price, item.currency, lang);
   // 살 수 없는 출품(T2 unbuyable: 専用·주문 페이지·입찰형 경매) — 구매·대행 버튼을 막고 사유를 보인다
-  const blocked = unbuyableKind(item);
+  const blocked = viewOnly ? "yahooAuction" : unbuyableKind(item);
+  const options = !viewOnly && foreign && !item.soldOut && !blocked ? item.variants ?? [] : []; // 옵션 상품(메루카리 Shops) — 고르기 전엔 담기·바로 구매를 막는다
   // 예상 합계 — 주문서와 같은 함수(proxyOrderTotal). 이 상품만 주문할 때의 금액
   const totals = proxyDetailTotal(item, viewer.currency, viewer.rate);
   const buyable = foreign && !item.soldOut && !blocked;
@@ -183,16 +188,21 @@ export default async function ExternalItemPage(props: {
   const seen = new Set<string>([params.id, `${item.title}|${item.price}`]); // 당근은 URL id와 내부 id가 달라 제목·가격으로도 거른다
   const sellerRaw = (item.sellerItems ?? []).filter((it) => { const k = it.sourceId; if (seen.has(k) || seen.has(`${it.title}|${it.price}`)) return false; seen.add(k); seen.add(`${it.title}|${it.price}`); return true; }); // 현재 상품·중복 제거
   // 본문 번역·판매자 상품 제목 번역·판매자 취소 이력·찜 여부(비로그인은 조회 안 함)는 서로 독립 — 동시에
+  // 옵션 이름은 맨 뒤에 붙여 번역한다(앞 칸 순서는 그대로 — 옛 캐시는 옵션 번역이 없을 뿐 어긋나지 않는다)
   const [tr, sellerItems, cancels, wishedSet] = await Promise.all([
-    needsTranslation ? translateExternal(source, params.id, lang, [item.title, item.description, item.condition, item.category ?? "", ...(item.tradeTags ?? []), ...Object.values(item.extra)]) : Promise.resolve(null),
-    sellerRaw.length ? withTranslatedTitles(sellerRaw, lang) : Promise.resolve([] as typeof sellerRaw),
-    foreign && !item.soldOut ? sellerCancels(source, item.sellerName) : Promise.resolve(0),
-    wishedKeys(supabase, viewer.id, [{ source, sourceId: params.id }]),
+    needsTranslation ? translateExternal(source, params.id, lang, [item.title, item.description, item.condition, item.category ?? "", ...(item.tradeTags ?? []), ...Object.values(item.extra), ...options.map((o) => o.name)]) : Promise.resolve(null),
+    sellerRaw.length && !viewOnly ? withTranslatedTitles(sellerRaw, lang) : Promise.resolve([] as typeof sellerRaw),
+    foreign && !item.soldOut && !viewOnly ? sellerCancels(source, item.sellerName) : Promise.resolve(0),
+    viewOnly ? Promise.resolve(new Set<string>()) : wishedKeys(supabase, viewer.id, [{ source, sourceId: params.id }]),
   ]);
   const category = tr?.[3] || item.category;
   const tradeTags = item.tradeTags?.map((tag, i) => tr?.[4 + i] || tag);
   const extraBase = 4 + (item.tradeTags?.length ?? 0);
   const extra = Object.entries(item.extra).map(([k, v], i) => [k, tr?.[extraBase + i] || v] as const);
+  const optBase = extraBase + Object.keys(item.extra).length;
+  const optPriced = options.some((o) => o.price !== item.price); // 옵션별 가격이 다를 때만 옵션마다 가격을 보인다
+  const optionChoices = options.map((o, i) => ({ id: o.id, name: o.name, translated: tr?.[optBase + i] || undefined, sold: o.sold || !(o.stock > 0),
+    price: optPriced ? (foreign ? formatPrice(convertPrice(o.price, item.currency, viewer.rate), viewer.currency, lang) : formatPrice(o.price, item.currency, lang)) : undefined }));
   const flags = foreign ? ruleFlags(item) : [];
   const shipExtra = extra.find(([k]) => /발송지|発送元/.test(k))?.[1]; // 메루카리는 extra 「발송지」(都道府県)에 준다
   const shipFrom = item.shipFrom || item.region || shipExtra;
@@ -222,7 +232,7 @@ export default async function ExternalItemPage(props: {
 
   return (
     <main className="mx-auto max-w-md pb-24 standalone:pb-28 md:grid md:max-w-5xl md:grid-cols-2 md:items-start md:gap-10 md:px-6 md:pb-16 md:pt-8">
-      <TrackView item={{ href: `/global/${source}/${params.id}`, title: shownTitle, thumb: images[0] ?? "", price: item.price, currency: item.currency }} />
+      {!viewOnly && <TrackView item={{ href: `/global/${source}/${params.id}`, title: shownTitle, thumb: images[0] ?? "", price: item.price, currency: item.currency }} />}
       {/* 이동 경로 구조화 데이터(01#13) — 홈 › 해외직구 › 상품 */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd({
         "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
@@ -256,19 +266,21 @@ export default async function ExternalItemPage(props: {
           <span className="inline-flex items-center gap-1.5 rounded-full border border-tomo-navy/10 bg-white py-0.5 pl-1 pr-2.5 text-[11px] font-bold text-ink">
             <SourceLogo source={source} lang={lang} size={16} />{t(lang, `source.${source}`)}
           </span>
-          {item.auction && (
+          {viewOnly ? (
+            <span data-view-only className="rounded-full bg-tomo-navy/70 px-2.5 py-1 text-[11px] font-bold text-white">{t(lang, "detail.viewOnly")}</span>
+          ) : item.auction && (
             <span className="rounded-full bg-tomo-coral-deep px-2.5 py-1 text-[11px] font-bold text-white">{t(lang, mbOn ? "badge.auctionBid" : "badge.auction")}</span>
           )}
           {item.soldOut && (
             <span className="rounded-full bg-tomo-navy/70 px-2.5 py-1 text-[11px] font-bold text-white">{t(lang, "badge.soldOut")}</span>
           )}
           {/* 해외 상품 찜(0038) — 찜할 때 화면 제목·가격·첫 사진을 스냅샷으로 남긴다 */}
-          <ExternalWishButton className="ml-auto" lang={lang} guest={!!viewer.guest} initialWished={wishedSet.size > 0}
-            item={{ source, sourceId: params.id, title: shownTitle, price: item.price, currency: item.currency, thumb: images[0] ?? "" }} />
+          {!viewOnly && <ExternalWishButton className="ml-auto" lang={lang} guest={!!viewer.guest} initialWished={wishedSet.size > 0}
+            item={{ source, sourceId: params.id, title: shownTitle, price: item.price, currency: item.currency, thumb: images[0] ?? "" }} />}
         </div>
 
         {/* 품절 구제(02#14) — 비활성 버튼만 두지 않고 다음 행동(다시 찾기·비슷한 상품)을 맨 위에 */}
-        {item.soldOut && (
+        {item.soldOut && !viewOnly && (
           <EndedRescue lang={lang} source={source} query={similarQuery(item.title)}>{similar}</EndedRescue>
         )}
 
@@ -308,6 +320,14 @@ export default async function ExternalItemPage(props: {
             {foreign && <span className="tnum text-[14px] font-bold text-ink-soft">{formatPrice(item.price, item.currency, lang)}</span>}
           </p>
           {item.auction && <p className="mt-1 text-[12px] text-ink-soft">{t(lang, "ext.auctionNote")}</p>}
+          {viewOnly && item.auctionInfo && (
+            <p data-auction-ends className="tnum mt-1 text-[12px] font-bold text-ink">
+              {item.auctionInfo.open && item.auctionInfo.endsAt
+                ? t(lang, "detail.auctionEnds", { d: new Date(item.auctionInfo.endsAt).toLocaleString(lang === "ja" ? "ja-JP" : "ko-KR", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) })
+                : t(lang, "detail.auctionEnded")}
+              {item.auctionInfo.bids > 0 && <span className="ml-1.5 font-normal text-ink-soft">{t(lang, "ext.bids", { n: item.auctionInfo.bids })}</span>}
+            </p>
+          )}
         </div>
 
         {/* 상태·판매자·발송지 — 가격 바로 아래(04T6) */}
@@ -325,6 +345,7 @@ export default async function ExternalItemPage(props: {
         {/* 예상 합계(04T5) — 주문서와 같은 함수 값. 배송 예상 → 합계 → 주문 전 확인 */}
         {buyable && (
           <>
+            {optionChoices.length > 0 && <OptionPicker lang={lang} options={optionChoices} />}
             <div className="flex gap-3 text-[13px]">
               <span className="w-10 shrink-0 font-bold text-ink-soft">{t(lang, "ext.delivery")}</span>
               <div>
@@ -381,7 +402,7 @@ export default async function ExternalItemPage(props: {
                     title={item.title} price={item.price} currency={item.currency}
                     url={item.url} images={images} sellerName={item.sellerName} />
                 ) : (
-                  <CartButtons lang={lang} source={source} sourceId={params.id}
+                  <CartButtons lang={lang} source={source} sourceId={params.id} needsOption={optionChoices.length > 0}
                     title={item.title} price={item.price} currency={item.currency}
                     url={item.url} images={images} sellerName={item.sellerName} />
                 )}
@@ -401,7 +422,7 @@ export default async function ExternalItemPage(props: {
         {item.sellerTemp != null && <p className="-mt-2 flex items-center gap-1 text-[11px] text-ink-soft"><CountryChip country={sourceCountry} />{t(lang, "ext.sellerTempNote")}</p>}
 
         {/* 판매자의 다른 상품 — 같은 마켓 카드로 */}
-        {sellerItems.length > 0 && (
+        {sellerItems.length > 0 && !viewOnly && (
           <section aria-label={t(lang, "ext.sellerItems")} className="pt-1">
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">{t(lang, "ext.sellerItems")}</h2>
             <MarketCarousel items={sellerItems} rate={viewer.rate} viewerCurrency={viewer.currency} lang={lang} label={t(lang, "ext.sellerItems")} viewer={viewer} />
@@ -409,7 +430,7 @@ export default async function ExternalItemPage(props: {
         )}
 
         {/* 비슷한 상품 — 같은 마켓에서 제목 키워드로 검색, 스트리밍. 품절이면 위 구제 영역에 이미 있다 */}
-        {!item.soldOut && (
+        {!item.soldOut && !viewOnly && (
           <section aria-label={t(lang, "ext.similar")} className="pt-1">
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">{t(lang, "ext.similar")}</h2>
             {similar}

@@ -1,7 +1,8 @@
 // 야후옥션(ヤフオク·플리마 포함) 파서 (서버 전용) — tokyobuy lib/auction-server.ts 축약 이식
 // 검색·상세 모두 __NEXT_DATA__ JSON. 검색은 2026-12-04 실측에서 <li class="Product"> 마크업이 사라져(0건) Next 화면으로 바뀜 —
 // props.pageProps.initialState.search.items.listing.items[] {auctionId,title,price,buyNowPrice,bidCount,imageUrl,isFixedPrice,isFleamarketItem,endTime}
-// 운영 노출: LIVE_SOURCES 에서 빠져 검색·상세·장바구니 어디서도 부르지 않는다(숨김). 지금 부르는 곳은 마켓 건강 점검(lib/market/health.ts)뿐
+// 운영 노출: LIVE_SOURCES 에서 빠져 검색·장바구니에서는 부르지 않는다(숨김). 부르는 곳은 마켓 건강 점검(lib/market/health.ts)과
+// 사람이 야후옥션 주소·번호를 검색창에 붙여넣어 연 「경매 · 구경만」 상세(2026-12-04, 상세 1회 호출 — 판매자 다른 상품은 부르지 않는다)
 // 주의: 사이트 구조 변경에 취약 — 실패는 호출부에서 빈 결과 처리
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -20,8 +21,13 @@ async function fetchHtml(url: string): Promise<string> {
     headers: { "User-Agent": UA, "Accept-Language": "ja-JP,ja;q=0.9", Accept: "text/html,application/xhtml+xml" },
     next: { revalidate: 120 }, retries: 0,
   });
-  if (res.status === 429) aucPause.until = Date.now() + aucPause.ms;
-  if (!res.ok) throw await httpError("Yahoo Auction", res);
+  if (res.status === 429 || res.status === 403) aucPause.until = Date.now() + aucPause.ms;
+  if (!res.ok) {
+    const err = await httpError("Yahoo Auction", res);
+    // 차단 화면이 500·404 로 오기도 한다(2026-12-04 운영 점검: 500 + 現在表示できません) — 이것도 10분 쉰다
+    if (/現在表示できません|Access Denied|Too Many Requests/i.test(String((err.cause as { message?: string } | undefined)?.message ?? ""))) aucPause.until = Date.now() + aucPause.ms;
+    throw err;
+  }
   return res.text();
 }
 
@@ -122,7 +128,11 @@ export async function yahooSellerItems(sellerId: string, limit = 12): Promise<Ma
 
 export async function yahooAuctionItem(id: string): Promise<MarketItemDetail> {
   if (!/^[a-zA-Z]?\d{5,}$/.test(id) && !/^[a-zA-Z]\d{5,}$/.test(id)) throw new Error("잘못된 상품 번호");
-  const html = await fetchHtml(`https://auctions.yahoo.co.jp/jp/auction/${id}`);
+  return yahooAuctionDetail(await fetchHtml(`https://auctions.yahoo.co.jp/jp/auction/${id}`), id);
+}
+
+/** 상세 HTML → 공통 상세(순수 함수, 표본 tests/fixtures/market/yahoo-auction-item.html). 마켓 호출은 상세 1번뿐 — 판매자 다른 상품은 부르지 않는다(차단 악화 방지) */
+export function yahooAuctionDetail(html: string, id: string): MarketItemDetail {
   const j = extractNextData(html);
   const item = findItem(j?.props?.pageProps ?? j);
   if (!item?.title) throw new Error("상품 정보를 찾을 수 없어요 (종료됐을 수 있어요)");
@@ -149,9 +159,8 @@ export async function yahooAuctionItem(id: string): Promise<MarketItemDetail> {
   const catPath: string[] = Array.isArray(item.category?.path)
     ? item.category.path.map((c: any) => String(c?.name ?? "")).filter((n: string) => n && n !== "オークション")
     : [];
-  const sellerItems = sellerId
-    ? await yahooSellerItems(sellerId).then((l) => l.filter((i) => i.sourceId !== String(item.auctionId ?? id)).slice(0, 8)).catch(() => undefined)
-    : undefined;
+  const endsAt = typeof item.endTime === "string" && !Number.isNaN(Date.parse(item.endTime)) ? item.endTime : null;
+  const cur = Number(item.price) || Number(item.taxinPrice) || 0;
 
   return {
     category: catPath.length ? catPath.join(" › ") : undefined,
@@ -159,7 +168,6 @@ export async function yahooAuctionItem(id: string): Promise<MarketItemDetail> {
     counts: { favorites: Number(item.watchListNum ?? 0), bids: Number(item.bids ?? 0) },
     sellerRating: rating.summary != null ? `${rating.goodRating ?? ""} (${rating.summary})`.trim() : undefined,
     sellerUrl: seller.listUrl ?? (sellerId ? `https://auctions.yahoo.co.jp/seller/${sellerId}` : undefined),
-    sellerItems,
     tradeTags: [
       item.isFleaMarket ? "フリマ(定額)" : buyNow > 0 ? "即決あり" : "オークション",
       item.chargeForShipping === "seller" ? "送料出品者負担" : item.chargeForShipping === "buyer" ? "送料落札者負担" : "",
@@ -171,6 +179,7 @@ export async function yahooAuctionItem(id: string): Promise<MarketItemDetail> {
     title: String(item.title), price, currency: "JPY",
     thumb: images[0] ?? "", soldOut: Boolean(item.isClosed),
     auction: !item.isFleaMarket && buyNow === 0,
+    auctionInfo: { price: cur, bids: Number(item.bids ?? 0) || 0, startPrice: Number(item.initPrice ?? 0) || 0, endsAt, state: item.isClosed ? "closed" : "open", open: !item.isClosed },
     description: (Array.isArray(item.description) ? item.description.join("\n") : String(item.description ?? "")).slice(0, 800),
     images, sellerName: String(item.seller?.displayName ?? item.seller?.nickname ?? item.seller?.aucUserId ?? item.seller?.id ?? ""),
     condition: String(item.conditionName ?? ""),

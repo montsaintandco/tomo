@@ -10,6 +10,8 @@ const URL_RE = /https?:\/\/[^\s<>"'「」『』【】]+/i;
 const BARE_URL_RE = /(?:^|\s)((?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/[^\s<>"'「」『』【】]*)/i;
 const TRAILING_PUNCT_RE = /[)\]}>.,!?。、」』】]+$/;
 const MERCARI_ID_RE = /^m\d{11,12}$/i;
+// 야후옥션 경매 번호(영문 1자 + 숫자 9~10자리, 예 d1254819081). 메루카리(m+11~12자리)를 먼저 본다. z 는 플리마와 헷갈려 뺀다
+const YAHOO_AUCTION_ID_RE = /^[a-y]\d{9,10}$/i;
 
 /** 입력 안의 첫 링크(https:// 가 없으면 붙여서). 없으면 null */
 export function extractUrl(input: string): string | null {
@@ -22,6 +24,7 @@ export function extractUrl(input: string): string | null {
 export function resolveSearchInput(raw: string): { source: MarketSource; id: string } | null {
   const v = raw.trim();
   if (MERCARI_ID_RE.test(v)) return { source: "mercari", id: v.toLowerCase() };
+  if (YAHOO_AUCTION_ID_RE.test(v)) return { source: "yahoo_auction", id: v.toLowerCase() }; // 「경매 · 구경만」 상세(구매·입찰 없음)
   const url = extractUrl(v);
   return url ? parseMarketUrl(url) : null;
 }

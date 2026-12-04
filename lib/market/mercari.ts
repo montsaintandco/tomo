@@ -5,7 +5,7 @@ import { unstable_cache } from "next/cache";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { fetchWithRetry } from "./http";
-import type { SearchFilters, MarketItem, MarketItemDetail, MarketAuctionInfo } from "./types";
+import type { SearchFilters, MarketItem, MarketItemDetail, MarketAuctionInfo, MarketVariant } from "./types";
 import { unbuyableReason, unbuyableDetail, UNBUYABLE_AUCTION, UNBUYABLE_OPTIONS } from "../unbuyable";
 
 // 메루카리 Shops(기업 판매, itemType ITEM_TYPE_BEYOND) 상품 번호 = m+숫자가 아닌 영문·숫자 22자(예 2JaQeXGUeLxyhX46FGftAS).
@@ -150,7 +150,32 @@ export async function mercariSellerItems(sellerId: string | number, limit = 12):
   }));
 }
 
-// Shops 상세(?view=FULL) → 공통 상세. 옵션(variants)이 둘 이상이면 어느 옵션을 살지 TOMO 장바구니·주문이 받을 칸이 없다 → 「구경만」(UNBUYABLE_OPTIONS).
+// Shops 옵션 읽기(2026-12-04 실측 18상품 74옵션: {variantId, displayName, size, quantity "2", soldOut, maxQuantityPerOrder, attributes}, 옵션별 가격 칸은 없다 → 상품 가격).
+// 둘 이상이면 옵션마다 번호·라벨·재고 숫자가 있어야 하고 번호·라벨이 겹치지 않아야 한다. 하나라도 어긋나면 null = 구조를 못 읽음(→ 구경만).
+// 라벨이 겹치면 운영자가 메루카리에서 어느 옵션인지 가를 수 없어 잘못 사는 사고가 난다
+export function shopsVariants(raw: unknown, price: number): MarketVariant[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const out = raw.map((v: any) => {
+    const p = Number(v?.price);
+    const q = typeof v?.quantity === "string" || typeof v?.quantity === "number" ? Number(v.quantity) : NaN;
+    const variant: MarketVariant = {
+      id: typeof v?.variantId === "string" ? v.variantId : "",
+      name: [v?.displayName, v?.size].map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean).join(" ").slice(0, 120),
+      price: Number.isInteger(p) && p > 0 ? p : price,
+      stock: Number.isFinite(q) ? Math.max(0, Math.trunc(q)) : 0,
+      sold: v?.soldOut === true || !(q > 0),
+    };
+    return { variant, qtyOk: Number.isFinite(q) };
+  });
+  if (out.length > 1) {
+    const bad = out.some(({ variant: v, qtyOk }) => !/^[A-Za-z0-9]{8,40}$/.test(v.id) || !v.name || !qtyOk);
+    if (bad || new Set(out.map((x) => x.variant.id)).size !== out.length || new Set(out.map((x) => x.variant.name)).size !== out.length) return null;
+  }
+  return out.map((x) => x.variant);
+}
+
+// Shops 상세(?view=FULL) → 공통 상세. 옵션이 둘 이상이면 variants(고를 옵션)를 채운다 — 장바구니·주문이 옵션 번호를 받는다(0062).
+// 옵션 구조를 못 읽으면(variants 누락·형식 이상) 「구경만」(UNBUYABLE_OPTIONS) — 12/04 안전장치 유지.
 // 2026-12-04 실측: shippingPayer.code SELLER = 送料込み(id "1" — 일반 상품과 번호 뜻이 다르다), variants[{displayName,size,quantity,soldOut}],
 // shop{displayName, shopStats{score,reviewCount}, shopItems[]}, productStats.likesCount, categories[0] = 가장 아래 분류. 흥정·경매 없음
 export function mercariShopsDetail(j: any): MarketItemDetail {
@@ -159,7 +184,6 @@ export function mercariShopsDetail(j: any): MarketItemDetail {
   const pd = j.productDetail ?? {};
   const shop = pd.shop ?? {};
   const variants: any[] = Array.isArray(pd.variants) ? pd.variants : [];
-  const labels = variants.map((v) => [v?.displayName, v?.size].map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean).join(" ")).filter(Boolean);
   const soldOut = (Array.isArray(j.productTags) && j.productTags.includes("sold_out"))
     || (variants.length > 0 && variants.every((v) => v?.soldOut === true || Number(v?.quantity) <= 0));
   const photos: string[] = (Array.isArray(pd.photos) ? pd.photos : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("https://"));
@@ -171,7 +195,8 @@ export function mercariShopsDetail(j: any): MarketItemDetail {
   const stats = shop.shopStats ?? {};
   const cats: any[] = Array.isArray(pd.categories) ? pd.categories : [];
   const auction = !!pd.auction; // Shops 는 경매가 없다고 알려져 있지만 오면 「구경만」으로 막는다
-  const options = variants.length > 1;
+  const vs = shopsVariants(pd.variants, price);
+  const options = vs === null; // 못 읽음 → 구경만
   return {
     source: "mercari", sourceId: j.name, url: mercariUrl(j.name),
     title, price, currency: "JPY", thumb: images[0] ?? "", soldOut,
@@ -179,7 +204,6 @@ export function mercariShopsDetail(j: any): MarketItemDetail {
     condition: String(pd.condition?.displayName ?? ""),
     extra: {
       배송부담: String(payer?.displayName ?? ""), 발송지: String(pd.shippingFromArea?.displayName ?? ""), 발송까지: String(pd.shippingDuration?.displayName ?? ""),
-      ...(labels.length > 1 ? { 옵션: labels.join(" / ").slice(0, 200) } : {}),
       ...(variants.length === 1 && Number(variants[0]?.quantity) > 0 ? { 재고: String(Number(variants[0].quantity)) } : {}),
     },
     category: cats.length ? cats.map((c) => String(c?.displayName ?? "")).filter(Boolean).reverse().join(" › ") : undefined,
@@ -194,6 +218,7 @@ export function mercariShopsDetail(j: any): MarketItemDetail {
     tradeTags: ["メルカリShops", String(payer?.displayName ?? "")].filter(Boolean),
     ...(payer?.code ? { shippingIncluded: payer.code === "SELLER" } : {}),
     ...(auction ? { auction: true } : {}),
+    ...(vs && vs.length > 1 ? { variants: vs } : {}),
     unbuyable: auction ? UNBUYABLE_AUCTION : options ? UNBUYABLE_OPTIONS : unbuyableDetail(title, description),
   };
 }
