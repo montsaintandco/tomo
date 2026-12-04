@@ -462,3 +462,18 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
   - 리허설: docs/aaa/20-rehearsal-0062.sql(운영 DB begin…rollback, 17단언 PASS, 결함 주입 4종 모두 잡힘), 되돌리기 docs/aaa/20-rollback-0062.sql. 바꾼 함수 3개 밖 public 함수 189개 md5 묶음 적용 전후 같음.
   - 배포 틈: DB 를 먼저 적용하면 새 코드가 뜰 때까지 옛 코드의 장바구니 담기(onConflict user,item)가 실패한다(몇 분). 주문·결제 확정은 옛 호출 경로로 계속 된다.
 - **야후옥션 주소·번호 붙여넣기**: 검색창에 `auctions.yahoo.co.jp/jp/auction/<번호>` 또는 경매 번호(영문 1자 a~y + 숫자 9~10자리)를 넣으면 `/global/yahoo_auction/<번호>` 「경매 · 구경만」(제목·현재가·마감·사진, 구매·입찰·찜·최근 본 상품·비슷한 상품 없음). 상세 HTML 1번만 부른다(판매자 다른 상품 호출은 뺐다). 크롤러는 부르지 않는다(기존 BOT_UA). 429·403·차단 화면(現在表示できません, 500·404)이면 10분 쉼(aucPause). 차단 화면은 「없음」이 아니라 「지금 이 마켓 상품을 불러오지 못했어요」(isGoneError). LIVE_SOURCES 는 그대로 — 검색 결과·추천에 야후옥션을 섞지 않는다.
+
+## 2026-12-04 서버 오류 급증 대응 — 상세 훑기·야후 429·메루카리 403 (Ren 「토모 서버오류 급증 확인」 15:00 KST)
+원인(Cloudflare tomomarket.net 분석, 00:00~06:00 UTC, 표본 보정값):
+- `/global/*` 요청 시간당 약 9,000건. GPTBot(74.7.243.215) 38,750·ClaudeBot(216.73.216.222) 9,828·Google 7,100(그중 **GoogleOther 시간당 약 700건 — UA 에 bot 이 없어 BOT_UA 를 통과, 상세마다 메루카리 API·번역·비슷한 상품 검색을 불렀다**). 사람은 수십 건.
+- 야후 429 직접 원인: **IONOS 호스팅(AS8560) 216.225.205.226, Mac Chrome/158 UA** 가 05:53~05:54 UTC 에 홈·카테고리를 열고 상세 70여 건(플리마 25·당근 20·중고나라 20·메루카리 25)을 훑었다. 05:48 에는 Level3 205.169.39.50(Chrome/117, 스캐너)도 플리마 상세 11건. 05:53:42 첫 429 → 10분 쉼. 06:10 UTC 에어쉽 /item 에서도 플리마 429 그대로(공용 IP 57.182.181.165 차단 계속).
+- 홈 `<Link>` prefetch 는 원인이 아니다: 상세에 loading.tsx 가 있어 prefetch(RSC, Next-Router-Prefetch) 는 로딩 껍데기만 받고 마켓을 안 부른다(실측: 삭제 상품 prefetch 1회 → error_events 증가 0, 같은 주소 일반 요청 1회 → +1).
+- 메루카리 403 은 차단이 아니다: 집 PC 에서 같은 API → m20659356486·m30642862579 는 403 `InvisibleItemException`「該当する商品は削除されています」(sub_error_code 410) = **삭제 상품**, m76219893963 은 200. 우리는 403 을 「일시 오류」로 보고 알림을 냈다. m76219893963 운영 상세는 정상 본문(「찾으시는 페이지가 없어요」 문구는 모든 화면의 번역 사전에 들어 있어 검색으로 판정하면 안 된다).
+
+조치:
+- 코드 7db7510: ① 마켓별 상세 분당 상한(lib/market/item.ts DETAIL_PER_MIN — 플리마 12·야후옥션 6·메루카리 60, 서버 프로세스 하나 기준; 넘으면 마켓 안 부르고 캐시·「불러오지 못했어요」, 기록 없음) ② 상세 BOT_UA 에 GoogleOther·Google-·HeadlessChrome·python·curl·wget·httpx·axios·go-http·scrapy·okhttp·node-fetch 추가, 봇에는 「비슷한 상품」(마켓 검색) 안 그림 ③ 메루카리 오류 메시지에 API 오류 코드를 붙이고 `InvisibleItemException` 은 「없음」(404, 조용히) — isGoneError·health classify ④ 「차단 대기 중」 요청은 error_events 에 안 남김(쉬기 시작한 429 한 번만) ⑤ CSP(Report-Only) script-src static.cloudflareinsights.com·connect-src cloudflareinsights.com 허용(Web Analytics 비컨 소음 275건; 켠 기록은 없고 허용이 무해).
+- Cloudflare 규칙 3(41589965…, 확인 화면) ASN 목록에 8560(IONOS) 추가, `ip.src in {205.169.39.0/24}` 추가. 상세 경로 속도 제한은 넣지 않았다(무료 속도 제한은 10초 창뿐 — 이번 훑기는 10초 30건 미만이라 안 걸림).
+
+남은 위험: 출구 IP 가 에어쉽과 같아 한쪽 훑기가 양쪽 플리마를 막는다. AI 크롤러(GPTBot·ClaudeBot)가 시간당 8,000건 상세를 받아 간다(마켓은 안 부르지만 서버 부하). 분당 상한은 컨테이너 하나 기준이라 여러 개로 늘리면 배수가 된다.
+되돌리기: 7db7510 revert. Cloudflare 규칙 3 표현식에서 `8560`·`or ip.src in {205.169.39.0/24}` 삭제.
+확인(배포 7db7510, /api/health version 일치·embeds ok, db-tests 초록): 상세 m76219893963 정상 본문, 삭제 상품 m20659356486 은 캐시 본문 + `market gone mercari: Mercari API 403 (InvisibleItemException)` 조용한 기록 1건, GoogleOther UA 로 연 메루카리 상세는 마켓 호출 없이 「불러오지 못했어요」. 건강 점검 수동 1회(cron_runs 22348, 06:2x UTC): 메루카리·Shops·당근·중고나라·야후옥션 정상, **플리마 상세만 429 차단 계속**(검색은 정상) — 이 점검이 market_health 알림 1건을 보냈다.
