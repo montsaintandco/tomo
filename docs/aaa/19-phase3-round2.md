@@ -1013,3 +1013,94 @@ lookup key 이름의 `2900`
 - 새 크론은 `select public.cron_call('/api/…', <ms>)` 로 등록한다. `net.http_post` 에 주소를 직접 쓰지 않는다.
 - 트리거 안 외부 호출은 「비밀 없음 → 끝, 주소 없음 → 끝」 순서로 본 거래를 막지 않는다. 같은 모양을 따른다.
 - 운영 DB 에서 롤백 시험으로 pg_net 요청을 비교할 때: 예외 처리 블록이 있는 함수의 큐 행은 하위 트랜잭션 xid 라 `xmin = 최상위 xid` 로 못 찾는다. 본문의 시험 id 로 찾는다(`docs/sql/20261204130000_r2.rollback-test.sql`).
+
+## R9·R10 결과 (2026-12-04)
+
+에어쉽 커밋 `6ac69f25`(R9 SQL·검사)·`32103364`(R10 코드·절차서 3-10), `migrate-vercel`. 운영 DB 함수 3개 교체·새 함수 1개. **에어쉽 운영 DB 에 `money` 행은 없다(적용 뒤 0건).** `worker/`·`ai/guard.ts` 무변경.
+
+### 선행: 로컬 재생 DB ↔ 운영 정의가 다른 함수(R1 숙제, 12/04 11:2x 다시 재생)
+
+재생 결과 다른 72개 중 50개는 R1 이 아는 3개 파일 몫, 나머지 22개(R1 때 20개 + 12/04 다른 세션 변경 2개)를 운영 정의와 줄 단위로 대조했다.
+
+| 원인 | 함수 | 돈 숫자 |
+|---|---|---|
+| 공백·들여쓰기만(13) | `_cn_purchase_fee_guard`·`admin_find_open_bank_deposits`·`admin_mark_shipments_paid`·`admin_open_bank_deposits`·`admin_refund_shipment`·`admin_resolve_bank_deposits`·`admin_top_searches`·`cn_preview_jobs_prune`·`kr_search_jobs_prune`·`lotos_tracking_targets`·`mkt_void_referral`·`voucher_cash_balance_of`·`voucher_my_balances` | 같음 |
+| 줄바꿈(CRLF)만(1) | `confirm_voucher_entry` | 같음 |
+| 주석만(4) | `_order_items_before`·`_order_items_sync`·`orders_block_admin_field_changes`·`pay_order_upfront` | 같음 |
+| 적용 시각 리터럴(1, R0 알던 것) | `_voucher_charge_bonus` | 같음 |
+| 기준선 뒤 다른 세션이 운영에 적용(2) | `_orders_agency_fee_guard`·`_orders_insert_guard`(`20261204133000`) — 지금 운영 = 레포 최신 | 같음 |
+| 다른 세션 운영 변경(1) | `admin_create_quote_order`(운영 `'adminQuote', true`, 같은 날 `d84a65bb` 쪽 작업) | 해당 없음 |
+
+- 이번에 바꾼 3개(`_grant_welcome_once`·`grant_welcome_voucher`·`_negreq_deposit_calc`)와 `admin_voucher_overview`·`_welcome_on_email_confirm` 은 재생 DB = 운영(글자 단위). 겹침 없음.
+- 「보안 시험 계정 정지 — 웰컴 회수」는 코드·운영 함수에서 찾지 못했다. 수동 처리로 보인다(추정).
+
+### 대상별 권위·치환 위치·불변 증명
+
+| 대상 | 실제 금액을 정하는 곳 | 치환 | 불변 증명 | 판정 |
+|---|---|---|---|---|
+| 웰컴 ₩3,000 | SQL `_grant_welcome_once`(관문 켜짐 경로)·`grant_welcome_voucher`(관문 꺼짐 경로) | 지급액 `3000` → `_money_num('welcome_voucher_krw', 3000)`, 알림 제목 `'… ₩3,000 지급'` → 같은 값 `to_char` 식. 잠금 키 `hashtextextended(…, 3000)` 그대로 | ① 자동 diff: 되돌리면 운영 원문과 같음(2곳씩) ② 운영 롤백 리허설 5시나리오(인증된 가입·미인증→인증·중복 호출·관문 전 가입자·관문 꺼짐) 원장·알림 행 같음 ③ money 행 5000 → 지급 5000·제목 ₩5,000, 잘못된 값·행 삭제 → 3000 ⑤ 로컬 재생 DB 같은 결과 | 적용 |
+| 협상 보증금 10% | SQL `_negreq_deposit_calc`(신청 트리거) | `_bid_deposit_krw(new.price_jpy, 10)` 의 `10` → `_money_num('nego_deposit_pct', 10)::int` | ① 1곳 ② 가격 20종(¥1~¥300,000) `deposit_krw`·차감 pending 원장 같음 ③ 20% → `_bid_deposit_krw(가격, 20)` 와 같음, 0·문자 → 10 | 적용 |
+| 경매 보증금 | 등급표 `deposit_pct`(이미 DB) | 없음 | `_bid_deposit_krw`·경매 함수 md5 불변 | 대상 아님 |
+| 구매대행 ¥300·송금 ¥180/¥250·경계 ¥25,000 | TS(`jpFees`·`jpRemitFeeJpy`) → 직원이 정산 폼에서 저장한 금액(SQL 계산 없음) | 접근 함수(`purchaseFeeJpy()`·`jpRemitFeeJpy` 안·`jpRemitCutoffJpy()`). tenant 만 설정 | 최근 주문 60건(일본 30·중국 15·한국 15) × 멤버/비멤버: 옛 코드(`b00d0fca`) = 새 코드 120/120. 일본 저장 정산 수수료와 새 경로 일치 23/30(나머지는 멤버·묶음·직원 조정) | 적용 |
+| 중국 8%·한국 ₩3,000 | TS(`settlementPurchaseFee`·`krFee`·대리 견적 API) | `cnPurchaseFeeRate()`(8/100 = 0.08)·`krPurchaseFeeKrw()` | 위와 같음 | 적용 |
+| 옛 ¥485(중국 옛 주문 보호) | `SERVICE_FEE_JPY`·`deferredServiceFeeDue` | 안 건드림 | `money-pairs.check` 300+185=485 그대로 | 대상 아님 |
+| 환율 가산·멤버 회비 | — | 안 건드림(R12 안 함) | 공개 칸 목록에 없음, 다른 칸은 서버가 버림(`money-settings.check`) | 대상 아님 |
+
+### 묶음별 적용·관찰(KST)
+
+| 묶음 | 적용 | 운영 관찰 |
+|---|---|---|
+| ① 웰컴(`20261204150000`) | 11:29:47, 파일 그대로(md5 가드 통과) | 11:54 까지 새 가입 0건 → **실이벤트 미관찰**(리허설로 대체). 마지막 웰컴 원장(03:56) 3000 |
+| ② 보증금(`20261204150100`) | 11:29:56 | 새 협상 신청 0건(마지막 11/30) → 미관찰. 경매 쪽 함수 md5 불변 |
+| ③ 수수료 코드(`32103364`) | 푸시 → Actions `checks` #41·`server-image` #197 초록, 운영 번들 교체 11:46(`index-QJqGpHrh`, `money` 칸 들어 있음) | airship.click·yoru.help 10쪽씩(`/pricing`·`/fees`·`/estimate`·`/guide`·`/china`·`/korea`·`/calculator`·`/llms.txt`·`/faq`·`/guide/japan-compare`) 전후: 보이는 글·금액 표기 전부 같음. 다른 바이트는 Cloudflare 메일 가림 토큰(요청마다 바뀜)과 `/korea` 번개장터 상품 피드(같은 빌드 두 번도 다름)뿐 |
+
+- 적용 사이 간격이 9초다. 묶음 ① 뒤 관찰할 실이벤트가 없어 리허설 결과로 판단했다.
+
+### 바뀐 함수 md5(전 → 후)
+
+| 함수 | 전 | 후 |
+|---|---|---|
+| `_grant_welcome_once(uuid)` | `a6402b91…` | `bc186c40…` |
+| `grant_welcome_voucher()` | `4e6454ec…` | `34715774…` |
+| `_negreq_deposit_calc()` | `7a3a7644…` | `3537949b…` |
+| `_money_num(text,numeric)`(새) | — | `a279f5af…` |
+
+적용 직전·직후 전체 md5(577 → 578): 위 말고 바뀐 것 없음. 전체 값은 에어쉽 `docs/baseline/2026-12-04-r9r10/`.
+
+### 설정 키(`ops_settings` 키 `money`)
+
+| 칸 | 기본값 | SQL 이 읽음 | `__SITE__` 공개 |
+|---|---|---|---|
+| `welcome_voucher_krw` | 3000 | 예 | 예 |
+| `nego_deposit_pct` | 10 | 예 | 예 |
+| `purchase_fee_jpy` | 300 | 아니오 | 예 |
+| `remit_fee_low_jpy`·`remit_fee_high_jpy` | 180·250 | 아니오 | 예 |
+| `remit_cutoff_jpy` | 25000 | 아니오 | 예 |
+| `cn_purchase_fee_pct` | 8 | 아니오 | 예 |
+| `kr_purchase_fee_krw` | 3000 | 아니오 | 예 |
+
+- 규칙: 0 이상 정수 9자리 이하, `_pct` 1~100(SQL `_money_num` = TS `parseMoney`, `money-pairs.check` 가 대조). 다른 칸(환율 가산 등)은 버린다.
+- 에어쉽·요루: 프리셋이 `tenant` 가 아니면 DB 를 안 읽고 상수. 서버는 tenant 요청에만 `money` 를 싣는다(사이트 객체·`__SITE__` 불변).
+- 값이 바뀌는 순간: 1차 `payable_krw`·2차 정산액·협상 `deposit_krw`·웰컴 원장은 저장 시점 값이라 안 바뀐다. 2차 수수료는 서버가 다시 계산해 거절하는 구조가 아니라 직원이 저장한 금액이 청구된다 — 바꾼 뒤 열려 있던 정산 폼은 새로 열어야 한다(절차서 3-10).
+- 어드민: 「센터·창고·발송」 아래 「돈 규칙(고객사 설정)」. 에어쉽·요루는 기본값 표시만(저장 경로 없음), tenant 는 저장 전 「약관·환불 문서 확인」 경고.
+
+### 검증
+
+- `npm run check` 276개 전부 통과(새 `money-settings.check`, `money-pairs.check` 갱신, `estimate-quote.check` 유지). Actions `checks` #40·#41, `server-image` #196·#197 초록.
+- 금지 문자열 엄격 모드 0건. 34쪽 × 2사이트 로컬 전후(R9 커밋 빌드 vs R10 빌드): 다른 것은 두 홈의 SSR 시각 `at:` 뿐.
+- `tsc`: 바뀐 파일에서 새 오류 없음(라우터 타입 기존 오류만).
+
+### 보류한 것
+
+- `admin_voucher_overview` 의 웰컴 통계 판별 `delta_krw = 3000`: 금액 리터럴이 아니라 판별 규칙이라 바꾸지 않았다. 고객사가 웰컴을 바꾸면 어드민 「웰컴 남은 몫」 통계만 틀린다(돈 무관). `ref_type = 'welcome'` 기준으로 바꿀지는 R11 에서.
+- 고객사에서 꺼진 콘텐츠의 모듈 수준 상수(`faq-ko.ts`·`ja/korea-geo.ts`·`ja/korea-landing.ts`·`llms-txt.ts`·`mercari-auction-guide.ts`)는 그대로다. 그 기능을 고객사에 켜면 같이 바꿔야 한다.
+- 사전 문구의 박힌 금액 치환(`tenantMoney`)은 숫자 모양으로 찾는다. 단위 검사는 통과했지만 실제 고객사 화면 확인은 R11.
+- 다른 브랜치 `sec-signup-1203`(`88c4eb3f`, 미병합)에 웰컴 지급 함수의 옛 리터럴 `3000` 판이 있다. 병합하면 `_money_num` 이 사라진다 — 병합 전에 이 줄을 맞춰야 한다.
+- `negotiation-deposit.check` 는 옛 파일(`20261015170000`)의 `10` 을 읽는다. 최신 대조는 `money-pairs.check` 가 한다.
+
+### R11 이 알아야 할 것(남은 것)
+
+1. 시험 사이트 DB 에 `money` 행을 넣고(예: 웰컴 5000·보증금 20·수수료 400) 실제 서버 → 화면 → 가입 원장 → 협상 신청 → 정산 폼까지 한 바퀴. 로컬 재생 DB SQL 은 확인했고, 서버가 서비스 키로 `ops_settings` 를 읽는 경로는 실제 배포에서만 확인된다.
+2. 고객사 화면의 사전 문구 숫자 치환 눈으로 확인(요금 안내·장바구니·결제·가입 혜택).
+3. 고객사 약관·환불 본문(3-7)과 `money` 값 맞춤 확인 절차를 개설 체크리스트에 넣기.
+4. `sites.preset` 제약이 `tenant` 를 못 받는 문제(R6 메모)는 그대로다.
