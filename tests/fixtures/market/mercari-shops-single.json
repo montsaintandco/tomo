@@ -1,0 +1,110 @@
+{
+ "name": "RUzk4HQaB8246HW3Vw7xan",
+ "displayName": "【アウトレット 新品】  TCG ポケモンカード ラバー プレイマット フルサイズ デスクマット としても 60×60cm ケース付き カードゲーム カードサプライ ポケモン ポケモンプレイマット トレーディングカード 巾着収納袋付 高品質 ポケカ女子 ポケカ",
+ "productTags": [],
+ "thumbnail": "https://assets.mercari-shops-static.com/-/small/plain/sFd7JBgxn5eFU5s35pogJj.jpg@jpg",
+ "price": "1880",
+ "createTime": "2022-06-07T06:56:02Z",
+ "updateTime": "2026-11-27T00:57:33Z",
+ "productDetail": {
+  "shop": {
+   "name": "XseutYXyJqcAv9CLCNWAKS",
+   "displayName": "ミニツーストア mini2x 卸にも対応",
+   "shopStats": {
+    "shopId": "XseutYXyJqcAv9CLCNWAKS",
+    "score": 5,
+    "reviewCount": "4586"
+   },
+   "enableMultiplePurchase": true,
+   "shopItems": [
+    {
+     "productId": "2JZykvxJS8w3vdMxQA9bK2",
+     "displayName": "マフラー 差し込み ネックウォーマー ショートマフラー 防寒 裏起毛 レディース",
+     "productTags": [],
+     "thumbnail": "https://assets.mercari-shops-static.com/-/small/plain/2JZykDdDAB8WFrkWjXFCkR.jpg@jpg",
+     "price": "880",
+     "auction": null
+    },
+    {
+     "productId": "2JZyiuUSRrUScZKRiopXFi",
+     "displayName": "車 自宅 椅子 シートクッション 低反発 クッション オフィス イス カー 座布",
+     "productTags": [],
+     "thumbnail": "https://assets.mercari-shops-static.com/-/small/plain/2JZyicaXBCdVLDjz3BQEYq.jpg@jpg",
+     "price": "2360",
+     "auction": null
+    }
+   ]
+  },
+  "photos": [
+   "https://assets.mercari-shops-static.com/-/large/plain/sFd7JBgxn5eFU5s35pogJj.jpg@jpg",
+   "https://assets.mercari-shops-static.com/-/large/plain/V9viFarTX9n2jcizguZFKB.jpg@jpg",
+   "https://assets.mercari-shops-static.com/-/large/plain/5eM4xp56v9486Wr9L7kcSZ.jpg@jpg"
+  ],
+  "description": "※画像5-7枚目のような状態があるアウトレット品となります。\n・白い色抜けや小さな汚れ\n・縫い目のような跡\n・生地が少し弛んでいる\n・細い線の跡\n・波状の跡\nご了承の上ご購入ください。\n※通常商品ご希望の方はそちらも販売しております。\n\nポケモンカード専用のプレイマット！\n\n持ち運びや収納に便利なプレイマット専用巾着が付いた、お得なセットです。\n裏面のラバーがズレを防止！スリーブを装着してもプレイ",
+  "categories": [
+   {
+    "categoryId": "1289",
+    "displayName": "ポケモンカードゲーム",
+    "parentId": "82",
+    "rootId": "1328",
+    "hasChild": false
+   },
+   {
+    "categoryId": "82",
+    "displayName": "トレーディングカード",
+    "parentId": "1328",
+    "rootId": "1328",
+    "hasChild": true
+   },
+   {
+    "categoryId": "1328",
+    "displayName": "ゲーム・おもちゃ・グッズ",
+    "parentId": "1328",
+    "rootId": "1328",
+    "hasChild": true
+   }
+  ],
+  "condition": {
+   "displayName": "新品、未使用",
+   "description": ""
+  },
+  "shippingMethod": {
+   "shippingMethodId": "1",
+   "displayName": "未定(出品者が手配)",
+   "isAnonymous": false
+  },
+  "shippingPayer": {
+   "shippingPayerId": "1",
+   "displayName": "送料込み(出品者負担)",
+   "code": "SELLER"
+  },
+  "shippingDuration": {
+   "shippingDurationId": "1",
+   "displayName": "1〜2日で発送",
+   "minDays": 1,
+   "maxDays": 2
+  },
+  "shippingFromArea": {
+   "shippingAreaCode": "jp01",
+   "displayName": "北海道"
+  },
+  "productStats": {
+   "productId": "RUzk4HQaB8246HW3Vw7xan",
+   "score": 5,
+   "reviewCount": 40,
+   "likesCount": 207
+  },
+  "variants": [
+   {
+    "variantId": "YWXzNBYq7HCW4t24JN8pmJ",
+    "displayName": "",
+    "quantity": "5",
+    "size": "",
+    "attributes": [],
+    "maxQuantityPerOrder": 9999,
+    "soldOut": false
+   }
+  ],
+  "auction": null
+ }
+}

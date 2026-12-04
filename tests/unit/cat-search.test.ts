@@ -35,7 +35,7 @@ describe("searchMarkets + 카테고리", () => {
   beforeEach(() => { mercariSearchPage.mockReset(); yahooFleaSearch.mockClear(); daangnSearch.mockClear(); joongnaSearch.mockClear(); });
 
   it("검색어 없이 카테고리만 — 메루카리에 빈 검색어 + categoryId, 「전체」여도 메루카리만 부른다", async () => {
-    mercariSearchPage.mockResolvedValue({ items: [mk("a")], next: "tok" });
+    mercariSearchPage.mockResolvedValue({ items: [mk("m1")], next: "tok" }); // 상세를 열 수 있는 번호만 목록에 남는다(types.ts visibleItems)
     const { searchMarkets } = await import("../../lib/market/search");
     const r = await searchMarkets("", ["mercari", "yahoo_flea"], {}, "KRW", 10, scope("shoes.sneakers"));
     expect(mercariSearchPage).toHaveBeenCalledTimes(1);
@@ -43,7 +43,7 @@ describe("searchMarkets + 카테고리", () => {
     expect(kw).toBe("");
     expect(f.catIds).toEqual([179, 345]);
     expect(yahooFleaSearch).not.toHaveBeenCalled();
-    expect(r.items.map((i) => i.sourceId)).toEqual(["a"]);
+    expect(r.items.map((i) => i.sourceId)).toEqual(["m1"]);
     // 더 보기도 같은 카테고리로 이어 받는다
     expect(r.mercariMore).toMatchObject({ token: "tok", term: "", f: { catIds: [179, 345] } });
     expect(r.queries.mercari).toBe("");

@@ -1,7 +1,7 @@
 // 상품 상세 「주의 체크」·판매자 취소 경고 — 순수 함수(검사 tests/unit/detail-insight.test.ts).
 // 에어쉽 src/lib/item-insight.ts·seller-cancels.ts 이식. AI 요약은 이번 범위가 아니다(05-roadmap 8절 — 호출 상한·캐시가 먼저).
 // 규칙 판정이 정본이다: 구매자 지정·주문 페이지(lib/unbuyable), 항공 배송 제한(배터리·액체·스프레이), 판매자 착불.
-import { unbuyableDetail, UNBUYABLE_AUCTION } from "./unbuyable";
+import { unbuyableDetail, UNBUYABLE_AUCTION, UNBUYABLE_OPTIONS } from "./unbuyable";
 
 /** 라벨은 i18n detail.rule.<code> */
 export type RuleCode = "buyer_only" | "battery" | "liquid" | "spray" | "buyer_ship";
@@ -17,7 +17,7 @@ const SPRAY = /スプレー|ガスボンベ|エアゾール|ライター用ガ�
 export function ruleFlags(item: { title: string; description?: string; unbuyable?: string; shippingIncluded?: boolean }): RuleCode[] {
   const desc = item.description ?? "";
   const out: RuleCode[] = [];
-  if ((item.unbuyable && item.unbuyable !== UNBUYABLE_AUCTION) || unbuyableDetail(item.title, desc)) out.push("buyer_only");
+  if ((item.unbuyable && item.unbuyable !== UNBUYABLE_AUCTION && item.unbuyable !== UNBUYABLE_OPTIONS) || unbuyableDetail(item.title, desc)) out.push("buyer_only");
   const text = `${item.title}\n${desc}`;
   if (BATTERY.test(text)) out.push("battery");
   if (LIQUID.test(text)) out.push("liquid");
@@ -27,8 +27,9 @@ export function ruleFlags(item: { title: string; description?: string; unbuyable
 }
 
 /** 살 수 없는 사유 종류 — 경매는 「입찰 대행 안 함」, 나머지는 구매자 지정·주문 페이지 */
-export function unbuyableKind(item: { title: string; description?: string; unbuyable?: string }): "auction" | "buyer_only" | null {
+export function unbuyableKind(item: { title: string; description?: string; unbuyable?: string }): "auction" | "options" | "buyer_only" | null {
   if (item.unbuyable === UNBUYABLE_AUCTION) return "auction";
+  if (item.unbuyable === UNBUYABLE_OPTIONS) return "options";
   return item.unbuyable || unbuyableDetail(item.title, item.description ?? "") ? "buyer_only" : null;
 }
 

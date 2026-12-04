@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { maybeRunMarketHealth } from "@/lib/market/health-run";
 import { flushOutbox, OPS_API_VERSION, OPS_SITE, type OutboxRow } from "@/lib/ops-bridge";
 import { SITE_URL } from "@/lib/site";
 
@@ -12,6 +14,8 @@ export async function POST(req: Request) {
   const secret = req.headers.get("x-cron-secret") ?? "";
   const { data: okSecret } = secret ? await admin.rpc("cron_secret_ok", { p_secret: secret }) : { data: false };
   if (okSecret !== true) return Response.json({ error: "unauthorized" }, { status: 401 });
+  // 마켓 파서 건강 점검을 이 1분 크론에 얹는다(응답 뒤에, 6시간에 한 번만 실제로 돈다) — pg_cron 작업을 더하는 DB 변경 없이
+  after(() => maybeRunMarketHealth(admin));
   const hook = process.env.OPS_HOOK_URL; const token = process.env.OPS_HOOK_TOKEN;
   if (!hook || !token) return Response.json({ ok: true, skipped: "OPS_HOOK_URL/OPS_HOOK_TOKEN not set" });
 

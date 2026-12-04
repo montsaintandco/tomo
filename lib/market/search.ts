@@ -7,7 +7,7 @@ import { translateQueryTo } from "../translate";
 import { widenCandidates } from "../search-widen";
 import { cached } from "../scrape-cache";
 import { UNBUYABLE_AUCTION } from "../unbuyable";
-import { LIVE_SOURCES, SOURCE_CURRENCY, type MarketItem, type MarketSource, type SearchFilters } from "./types";
+import { LIVE_SOURCES, SOURCE_CURRENCY, visibleItems, type MarketItem, type MarketSource, type SearchFilters } from "./types";
 import type { CatScope } from "../categories";
 
 type Page = { items: MarketItem[]; next?: string };
@@ -23,7 +23,8 @@ const SEARCHERS: Record<MarketSource, (q: string, f: SearchFilters, token?: stri
 
 // 같은 검색은 2분 동안 다시 부르지 않고, 마켓이 막히면 30분 안의 옛 결과로 버틴다(lib/scrape-cache). 그래도 실패면 빈 결과
 function fetchSource(s: MarketSource, term: string, f: SearchFilters, token = ""): Promise<Page> {
-  return cached(`${s}|${term}|${JSON.stringify(f)}|${token}`, () => SEARCHERS[s](term, f, token)).catch(() => ({ items: [] }));
+  return cached(`${s}|${term}|${JSON.stringify(f)}|${token}`, () => SEARCHERS[s](term, f, token))
+    .then((p) => ({ ...p, items: visibleItems(p.items) })).catch(() => ({ items: [] }));
 }
 
 // 소스가 서버에서 못 거른 것을 결과에서 한 번 더 — 4곳이 같은 규칙으로 보이게 (상태는 목록에 정보가 없어 소스 필터에만 의존)

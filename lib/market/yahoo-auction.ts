@@ -1,5 +1,7 @@
 // 야후옥션(ヤフオク·플리마 포함) 파서 (서버 전용) — tokyobuy lib/auction-server.ts 축약 이식
-// 검색: search HTML의 <li class="Product"> data-auction-* 속성. 상세: __NEXT_DATA__ JSON
+// 검색·상세 모두 __NEXT_DATA__ JSON. 검색은 2026-12-04 실측에서 <li class="Product"> 마크업이 사라져(0건) Next 화면으로 바뀜 —
+// props.pageProps.initialState.search.items.listing.items[] {auctionId,title,price,buyNowPrice,bidCount,imageUrl,isFixedPrice,isFleamarketItem,endTime}
+// 운영 노출: LIVE_SOURCES 에서 빠져 검색·상세·장바구니 어디서도 부르지 않는다(숨김). 지금 부르는 곳은 마켓 건강 점검(lib/market/health.ts)뿐
 // 주의: 사이트 구조 변경에 취약 — 실패는 호출부에서 빈 결과 처리
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -9,11 +11,16 @@ import { unbuyableReason, UNBUYABLE_AUCTION } from "../unbuyable";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
+// 429(과다 요청 차단)를 받으면 10분 부르지 않고 재시도도 안 한다 — 플리마 사고(2026-12-03)와 같은 대응. auctions.yahoo.co.jp 는 플리마와 다른 호스트라 따로 잔다
+export const aucPause = { until: 0, ms: 10 * 60_000 };
+
 async function fetchHtml(url: string): Promise<string> {
+  if (Date.now() < aucPause.until) throw new Error("Yahoo Auction 429 (차단 대기 중)");
   const res = await fetchWithRetry(url, {
     headers: { "User-Agent": UA, "Accept-Language": "ja-JP,ja;q=0.9", Accept: "text/html,application/xhtml+xml" },
-    next: { revalidate: 120 },
+    next: { revalidate: 120 }, retries: 0,
   });
+  if (res.status === 429) aucPause.until = Date.now() + aucPause.ms;
   if (!res.ok) throw await httpError("Yahoo Auction", res);
   return res.text();
 }
@@ -38,38 +45,38 @@ function extractNextData(html: string): any {
   throw new Error("야후 데이터 추출 실패");
 }
 
-function attr(block: string, name: string): string {
-  const m = block.match(new RegExp(`data-auction-${name}="([^"]*)"`));
-  return m ? m[1] : "";
-}
 
 // 야후옥션 검색 파라미터: s1/o1 정렬(score2 추천, new 신착, cbids 현재가), min/max 가격, istatus 1 新品 2 中古
 const YAHOO_SORT = { rec: "s1=score2&o1=d", new: "s1=new&o1=d", price_asc: "s1=cbids&o1=a", price_desc: "s1=cbids&o1=d" } as const;
 export async function yahooAuctionSearch(keyword: string, f: SearchFilters = {}, page = 1): Promise<MarketItem[]> {
   const b = page > 1 ? `&b=${(page - 1) * 50 + 1}` : "";
   const extra = (f.min ? `&min=${f.min}` : "") + (f.max ? `&max=${f.max}` : "") + (f.cond === "new" ? "&istatus=1" : f.cond === "used" ? "&istatus=2" : "");
-  const html = await fetchHtml(
-    `https://auctions.yahoo.co.jp/search/search?p=${encodeURIComponent(keyword)}&n=50&${YAHOO_SORT[f.sort ?? "rec"]}${extra}${b}`);
+  return yahooAuctionSearchItems(await fetchHtml(
+    `https://auctions.yahoo.co.jp/search/search?p=${encodeURIComponent(keyword)}&n=50&${YAHOO_SORT[f.sort ?? "rec"]}${extra}${b}`));
+}
+
+/** 검색 HTML → 카드(순수 함수, 단위 테스트 표본 tests/fixtures/market/yahoo-auction-search.html). 목록을 못 찾으면 형식 변경으로 던진다(조용한 0건 금지) */
+export function yahooAuctionSearchItems(html: string): MarketItem[] {
+  const list = extractNextData(html)?.props?.pageProps?.initialState?.search?.items?.listing;
+  if (!list || !Array.isArray(list.items)) throw new Error(`야후옥션 검색 형식 변경 (len ${html.length})`);
   const items: MarketItem[] = [];
   const seen = new Set<string>();
-  const blocks = html.split('<li class="Product"');
-  for (let bi = 1; bi < blocks.length && items.length < 40; bi++) {
-    const block = blocks[bi].slice(0, 9000);
-    const id = attr(block, "id");
-    const title = attr(block, "title");
-    if (!id || !title || seen.has(id)) continue;
+  for (const it of list.items as any[]) {
+    const id = String(it?.auctionId ?? "");
+    const title = String(it?.title ?? "");
+    if (!id || !title || seen.has(id) || items.length >= 40) continue;
     seen.add(id);
-    const buyNow = Number(attr(block, "buynowprice")) || 0;
-    const price = buyNow > 0 ? buyNow : Number(attr(block, "price")) || 0;
-    const isFlea = attr(block, "isflea") !== "";
+    const buyNow = Number(it.buyNowPrice) || 0;
+    const fixed = it.isFixedPrice === true || it.isFleamarketItem === true;
+    const auction = !fixed && buyNow === 0;
     items.push({
       source: "yahoo_auction", sourceId: id,
       url: `https://auctions.yahoo.co.jp/jp/auction/${id}`,
-      title, price, currency: "JPY",
-      thumb: attr(block, "img"), soldOut: false,
-      // 즉시구매가도 플리마도 아니면 입찰형 — 표시가는 현재가(낙찰가 미확정). 입찰 대행은 안 하므로 「구경만」(unbuyable)
-      auction: !isFlea && buyNow === 0,
-      ...(!isFlea && buyNow === 0 ? { unbuyable: UNBUYABLE_AUCTION } : unbuyableReason(title) ? { unbuyable: unbuyableReason(title) } : {}),
+      title, price: buyNow > 0 ? buyNow : Number(it.price) || 0, currency: "JPY",
+      thumb: typeof it.imageUrl === "string" ? it.imageUrl : "", soldOut: false,
+      ...(it.isFreeShipping === true ? { shippingIncluded: true } : {}),
+      // 즉시구매가도 정액도 아니면 입찰형 — 표시가는 현재가(낙찰가 미확정). 입찰 대행은 안 하므로 「구경만」(unbuyable)
+      ...(auction ? { auction: true, unbuyable: UNBUYABLE_AUCTION } : unbuyableReason(title) ? { unbuyable: unbuyableReason(title) } : {}),
     });
   }
   return items;

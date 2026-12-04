@@ -6,7 +6,12 @@ import { unstable_cache } from "next/cache";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { fetchWithRetry } from "./http";
 import type { SearchFilters, MarketItem, MarketItemDetail, MarketAuctionInfo } from "./types";
-import { unbuyableReason, unbuyableDetail, UNBUYABLE_AUCTION } from "../unbuyable";
+import { unbuyableReason, unbuyableDetail, UNBUYABLE_AUCTION, UNBUYABLE_OPTIONS } from "../unbuyable";
+
+// 메루카리 Shops(기업 판매, itemType ITEM_TYPE_BEYOND) 상품 번호 = m+숫자가 아닌 영문·숫자 22자(예 2JaQeXGUeLxyhX46FGftAS).
+// 일반 상세(items/get)는 이 번호에 400 을 준다 → Shops API 로 읽는다(에어쉽 mercari-api.server.ts 이식, 2026-12-04 실측)
+export const isShopsId = (id: string) => !/^m\d+$/.test(id) && /^[A-Za-z0-9]{16,32}$/.test(id);
+export const mercariUrl = (id: string) => (isShopsId(id) ? `https://jp.mercari.com/shops/product/${id}` : `https://jp.mercari.com/item/${id}`);
 
 const API_BASE = "https://api.mercari.jp";
 
@@ -94,17 +99,18 @@ export function mercariAuctionInfo(ai: any, onSale: boolean): MarketAuctionInfo 
   };
 }
 
-// v2 검색 응답 항목 → 카드. shippingPayerId 2 = 送料込み(出品者負担)
+// v2 검색 응답 항목 → 카드. shippingPayerId 2 = 送料込み(出品者負担), 1 = 着払い. Shops 상품은 "0"(목록에 정보 없음) → 칸을 비운다
 export function toSearchItem(it: any): MarketItem {
   const name = String(it.name ?? "");
   const auction = isMercariSearchAuction(it.auction);
   const unbuyable = auction ? UNBUYABLE_AUCTION : unbuyableReason(name);
+  const payer = String(it.shippingPayerId ?? "");
   return {
     source: "mercari", sourceId: it.id,
-    url: `https://jp.mercari.com/item/${it.id}`,
+    url: mercariUrl(String(it.id)),
     title: name, price: Number(it.price), currency: "JPY",
     thumb: it.thumbnails?.[0] ?? "", soldOut: it.status !== "ITEM_STATUS_ON_SALE",
-    ...(it.shippingPayerId != null ? { shippingIncluded: String(it.shippingPayerId) === "2" } : {}),
+    ...(payer === "1" || payer === "2" ? { shippingIncluded: payer === "2" } : {}),
     ...(CONDITION[String(it.itemConditionId)] ? { condition: CONDITION[String(it.itemConditionId)] } : {}),
     ...(auction ? { auction: true } : {}),
     ...(unbuyable ? { unbuyable } : {}),
@@ -144,7 +150,72 @@ export async function mercariSellerItems(sellerId: string | number, limit = 12):
   }));
 }
 
+// Shops 상세(?view=FULL) → 공통 상세. 옵션(variants)이 둘 이상이면 어느 옵션을 살지 TOMO 장바구니·주문이 받을 칸이 없다 → 「구경만」(UNBUYABLE_OPTIONS).
+// 2026-12-04 실측: shippingPayer.code SELLER = 送料込み(id "1" — 일반 상품과 번호 뜻이 다르다), variants[{displayName,size,quantity,soldOut}],
+// shop{displayName, shopStats{score,reviewCount}, shopItems[]}, productStats.likesCount, categories[0] = 가장 아래 분류. 흥정·경매 없음
+export function mercariShopsDetail(j: any): MarketItemDetail {
+  const price = Number(j?.price);
+  if (!j || typeof j.name !== "string" || !Number.isInteger(price) || price <= 0) throw new Error("Mercari Shops 응답 형식 변경");
+  const pd = j.productDetail ?? {};
+  const shop = pd.shop ?? {};
+  const variants: any[] = Array.isArray(pd.variants) ? pd.variants : [];
+  const labels = variants.map((v) => [v?.displayName, v?.size].map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean).join(" ")).filter(Boolean);
+  const soldOut = (Array.isArray(j.productTags) && j.productTags.includes("sold_out"))
+    || (variants.length > 0 && variants.every((v) => v?.soldOut === true || Number(v?.quantity) <= 0));
+  const photos: string[] = (Array.isArray(pd.photos) ? pd.photos : []).filter((x: unknown): x is string => typeof x === "string" && x.startsWith("https://"));
+  const thumb = typeof j.thumbnail === "string" ? j.thumbnail.replace("/-/small/", "/-/large/").replace(/@webp$/, "@jpg") : "";
+  const images = photos.length ? photos : thumb ? [thumb] : [];
+  const description = typeof pd.description === "string" ? pd.description.replace(/<br\s*\/?>/gi, "\n").trim() : "";
+  const title = String(j.displayName ?? "");
+  const payer = pd.shippingPayer;
+  const stats = shop.shopStats ?? {};
+  const cats: any[] = Array.isArray(pd.categories) ? pd.categories : [];
+  const auction = !!pd.auction; // Shops 는 경매가 없다고 알려져 있지만 오면 「구경만」으로 막는다
+  const options = variants.length > 1;
+  return {
+    source: "mercari", sourceId: j.name, url: mercariUrl(j.name),
+    title, price, currency: "JPY", thumb: images[0] ?? "", soldOut,
+    description, images, sellerName: String(shop.displayName ?? ""),
+    condition: String(pd.condition?.displayName ?? ""),
+    extra: {
+      배송부담: String(payer?.displayName ?? ""), 발송지: String(pd.shippingFromArea?.displayName ?? ""), 발송까지: String(pd.shippingDuration?.displayName ?? ""),
+      ...(labels.length > 1 ? { 옵션: labels.join(" / ").slice(0, 200) } : {}),
+      ...(variants.length === 1 && Number(variants[0]?.quantity) > 0 ? { 재고: String(Number(variants[0].quantity)) } : {}),
+    },
+    category: cats.length ? cats.map((c) => String(c?.displayName ?? "")).filter(Boolean).reverse().join(" › ") : undefined,
+    postedAt: typeof j.updateTime === "string" ? j.updateTime : undefined,
+    counts: { favorites: Number(pd.productStats?.likesCount ?? 0) },
+    sellerRating: Number(stats.reviewCount) > 0 ? `★${Number(stats.score ?? 0)} (${Number(stats.reviewCount)})` : undefined,
+    sellerUrl: typeof shop.name === "string" ? `https://jp.mercari.com/shops/profile/${shop.name}` : undefined,
+    sellerItems: (Array.isArray(shop.shopItems) ? shop.shopItems : []).filter((s: any) => s?.productId && s.productId !== j.name).slice(0, 8).map((s: any): MarketItem => ({
+      source: "mercari", sourceId: String(s.productId), url: mercariUrl(String(s.productId)), title: String(s.displayName ?? ""),
+      price: Number(s.price), currency: "JPY", thumb: String(s.thumbnail ?? ""), soldOut: Array.isArray(s.productTags) && s.productTags.includes("sold_out"),
+    })),
+    tradeTags: ["メルカリShops", String(payer?.displayName ?? "")].filter(Boolean),
+    ...(payer?.code ? { shippingIncluded: payer.code === "SELLER" } : {}),
+    ...(auction ? { auction: true } : {}),
+    unbuyable: auction ? UNBUYABLE_AUCTION : options ? UNBUYABLE_OPTIONS : unbuyableDetail(title, description),
+  };
+}
+
+// 없는 번호는 404(2026-12-04 실측) → item.ts 가 「없음」으로 가른다
+export async function mercariShopsItem(id: string): Promise<MarketItemDetail> {
+  return mercariShopsDetail(await mercariFetch("GET", `/v1/marketplaces/shops/products/${encodeURIComponent(id)}?view=FULL&imageType=JPEG`));
+}
+
+// 건강 점검용 — Shops 상품만 검색(itemTypes ITEM_TYPE_BEYOND, 2026-12-04 실측 20건). 일반 검색에는 Shops 가 드물게 섞여 표본을 못 잡는다
+export async function mercariShopsSample(keyword: string): Promise<MarketItem[]> {
+  const data = await mercariFetch("POST", "/v2/entities:search", {
+    userId: "", pageSize: 10, pageToken: "", searchSessionId: crypto.randomUUID().replace(/-/g, ""),
+    indexRouting: "INDEX_ROUTING_UNSPECIFIED", thumbnailTypes: [],
+    searchCondition: { keyword, excludeKeyword: "", sort: "SORT_SCORE", order: "ORDER_DESC", status: ["STATUS_ON_SALE"], categoryId: [], priceMin: 0, priceMax: 0, itemConditionId: [], itemTypes: ["ITEM_TYPE_BEYOND"] },
+    defaultDatasets: ["DATASET_TYPE_MERCARI"], serviceFrom: "suruga",
+  });
+  return (data.items ?? []).map(toSearchItem);
+}
+
 export async function mercariItem(id: string): Promise<MarketItemDetail> {
+  if (isShopsId(id)) return mercariShopsItem(id);
   const res = await mercariFetch("GET", `/items/get?id=${encodeURIComponent(id)}&include_auction=true`);
   const d = res.data;
   const auction = isMercariItemAuction(d.auction_info);

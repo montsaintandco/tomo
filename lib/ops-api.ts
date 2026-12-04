@@ -1,3 +1,4 @@
+import { summarizeHealth, type HealthRow } from "./market/health";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminCancel, adminDeleteUser, type ActionResult } from "@/lib/admin-actions";
 import { runRefund, loadCancelPreviews } from "@/lib/refunds";
@@ -70,14 +71,17 @@ const meta: Handler = async () => opsOk({
 const health: Handler = async ({ admin }) => {
   const t = Date.now();
   const day = new Date(t - 86_400_000).toISOString();
-  const [runs, pending, failing, dead, last, errs] = await Promise.all([
+  const [runs, pending, failing, dead, last, errs, market] = await Promise.all([
     admin.from("cron_runs").select("job, ok, created_at").order("created_at", { ascending: false }).limit(300),
     admin.from("ops_outbox").select("id", { count: "exact", head: true }).is("sent_at", null).is("dead_at", null),
     admin.from("ops_outbox").select("id", { count: "exact", head: true }).is("sent_at", null).is("dead_at", null).gt("attempts", 0),
     admin.from("ops_outbox").select("id", { count: "exact", head: true }).gte("dead_at", day).or("last_error.is.null,last_error.neq.\"test account\""), // 시험 계정 포기(0059)는 빼고
     admin.from("ops_outbox").select("sent_at").not("sent_at", "is", null).order("sent_at", { ascending: false }).limit(1).maybeSingle(),
     admin.from("error_events").select("id", { count: "exact", head: true }).gte("last_at", day),
+    admin.from("cron_runs").select("ok, created_at, detail").eq("job", "market_health").order("created_at", { ascending: false }).limit(28),
   ]);
+  // 마켓 파서 상태(2026-12-04) — down = 지금 실패 중인 점검(숨김 소스·건너뜀 제외). 에어쉽 개요에 「마켓 파서 상태」 한 줄로 쓸 칸
+  const mh = summarizeHealth((market.data ?? []) as HealthRow[]);
   const cron: Record<string, { ok: boolean; at: string }> = {};
   for (const r of (runs.data ?? []) as { job: string; ok: boolean; created_at: string }[]) cron[r.job] ??= { ok: r.ok, at: r.created_at };
   return opsOk({
@@ -85,6 +89,8 @@ const health: Handler = async ({ admin }) => {
     outbox: { hook_configured: !!process.env.OPS_HOOK_URL, pending: pending.count, failing: failing.count, dead_24h: dead.count,
       last_sent_at: (last.data as { sent_at: string } | null)?.sent_at ?? null },
     errors_24h: errs.count,
+    market: { checked_at: mh.checkedAt, ok: mh.checkedAt ? mh.down.length === 0 : null, down: mh.down,
+      checks: Object.fromEntries(mh.checks.map((c) => [c.check, { ok: c.ok, reason: c.reason, last_ok_at: c.lastOkAt, ...(c.hidden ? { hidden: true } : {}) }])) },
   });
 };
 

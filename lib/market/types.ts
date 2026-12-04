@@ -75,3 +75,17 @@ export const LIVE_SOURCES: MarketSource[] = ["mercari", "yahoo_flea", "daangn", 
 export const SOURCE_CURRENCY: Record<MarketSource, "KRW" | "JPY"> = {
   mercari: "JPY", yahoo_auction: "JPY", yahoo_flea: "JPY", daangn: "KRW", joongna: "KRW",
 };
+
+// 상세를 열 수 있는 번호 형식 — 목록(검색·홈·비슷한 상품)은 이 형식인 것만 내보낸다(search.ts·trending.ts·home/data.ts 가 visibleItems 로 거른다).
+// 「목록엔 나가는데 상세는 못 읽는」 번호(2026-12-03 메루카리 Shops)를 구조로 막는 자리. 새 형식을 읽게 되면 여기와 파서를 같이 고친다
+export const DETAIL_ID: Record<MarketSource, RegExp> = {
+  mercari: /^(?:m\d+|[A-Za-z0-9]{16,32})$/, // 일반 m+숫자 · Shops 영숫자 22자
+  yahoo_auction: /^[a-z]\d+$/i,
+  yahoo_flea: /^[a-z]\d{6,}$/i,
+  daangn: /^[a-z0-9]{1,64}$/i,
+  joongna: /^\d{1,20}$/,
+};
+export const detailIdOk = (source: MarketSource, id: string) => !!DETAIL_ID[source]?.test(id);
+
+/** 목록에서 상세를 못 여는 항목을 뺀다 — 목록과 상세가 어긋나는 사고(2026-12-03 Shops)의 안전망 */
+export const visibleItems = <T extends { source: MarketSource; sourceId: string }>(items: T[]): T[] => items.filter((i) => detailIdOk(i.source, i.sourceId));

@@ -26,3 +26,6 @@ export function unbuyableDetail(title: string, description: string | null | unde
 
 /** 경매(입찰형)는 정액 구매대행이 안 된다 — 「구경만」 사유 값 */
 export const UNBUYABLE_AUCTION = "auction";
+
+/** 옵션(사이즈·색)을 골라야 하는 메루카리 Shops 상품 — TOMO 장바구니·주문에 옵션 칸이 없어 잘못된 옵션으로 사는 사고를 막는다(「구경만」) */
+export const UNBUYABLE_OPTIONS = "options";

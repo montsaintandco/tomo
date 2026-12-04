@@ -1,0 +1,50 @@
+{
+ "items": [
+  {
+   "id": "m94986151175",
+   "status": "ITEM_STATUS_ON_SALE",
+   "name": "オフィシャルプレイマット-ナミ&ロビン　ヒロインズ プレイマット プロモカード付",
+   "price": "8988",
+   "thumbnails": [
+    "https://static.mercdn.net/thumb/item/webp/m94986151175_1.jpg?1795870685"
+   ],
+   "itemType": "ITEM_TYPE_MERCARI",
+   "itemConditionId": "1",
+   "shippingPayerId": "2",
+   "auction": {
+    "id": "113109715",
+    "bidDeadline": "2026-12-04T11:55:00Z",
+    "totalBid": "2",
+    "highestBid": "8988",
+    "initialPrice": "8888",
+    "state": "STATE_UNSPECIFIED"
+   }
+  },
+  {
+   "id": "m59170237604",
+   "status": "ITEM_STATUS_ON_SALE",
+   "name": "福岡のピカチュウ 未開封",
+   "price": "11500",
+   "thumbnails": [
+    "https://static.mercdn.net/thumb/item/webp/m59170237604_1.jpg?1796050110"
+   ],
+   "itemType": "ITEM_TYPE_MERCARI",
+   "itemConditionId": "1",
+   "shippingPayerId": "2",
+   "auction": null
+  },
+  {
+   "id": "2JXb2z9dxjjVgND52BjURo",
+   "status": "ITEM_STATUS_ON_SALE",
+   "name": "仮面ライダーファン必見！変身ポーズ禁止マーク パロディデザイン 変身はご遠慮下さ",
+   "price": "1275",
+   "thumbnails": [
+    "https://assets.mercari-shops-static.com/-/small/plain/2JXb2yHmJMDZRCEL4LCufy.jpg@webp"
+   ],
+   "itemType": "ITEM_TYPE_BEYOND",
+   "itemConditionId": "1",
+   "shippingPayerId": "0",
+   "auction": null
+  }
+ ]
+}

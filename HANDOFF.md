@@ -438,3 +438,15 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
 - 프로필: 가입 트리거 없음. 카카오도 구글처럼 /onboarding 에서 닉네임·나라(언어 기본값)·지역을 직접 받는다. 카카오 닉네임·사진은 쓰지 않는다. 정지·차단은 profiles 기준이라 공급자와 무관.
 - Cloudflare: 흐름은 브라우저→Supabase→카카오→Supabase→/auth/callback(1번 skip 규칙, 3번 확인 화면도 /auth/ 제외)이라 충돌 없음.
 - 남은 일(Ren): 본인 카카오 계정으로 한 번 가입 시험(동의 화면 → /onboarding 까지).
+
+## 2026-12-04 마켓 파서 건강 점검·메루카리 Shops·야후옥션 검색 (Ren 「해결 및 재발 방지」)
+- **메루카리 Shops 상품**(번호 = m+숫자가 아닌 영숫자 22자): 상세를 `api.mercari.jp/v1/marketplaces/shops/products/<id>?view=FULL` 로 읽는다(`lib/market/mercari.ts` mercariShopsDetail, 에어쉽 mercari-api.server.ts 이식). 카드·상세 주소는 `jp.mercari.com/shops/product/<id>`, 주소 붙여넣기(lib/market/url.ts)·사진 호스트(`mercari-shops-static.com`, lib/url-guard.ts)도 인식. 옵션(variants)이 둘 이상이면 `unbuyable=options` → 상세 「옵션 상품은 지금 구매대행 신청을 받지 않아요 (구경만)」, 장바구니·대행 신청 409 `options`, 결제 직전 재확인 kind `options`(BLOCKING). 옵션 하나짜리는 일반 상품과 같은 경로(캐시·번역·찜·재확인).
+- **야후옥션 검색**: 검색 화면이 Next(__NEXT_DATA__ `search.items.listing.items`)로 바뀌어 옛 `<li class="Product">` 파서가 0건이었다 → yahooAuctionSearchItems. 목록을 못 찾으면 조용한 0건 대신 「형식 변경」 오류. 야후옥션은 LIVE_SOURCES 밖이라 **검색·상세·장바구니 어디서도 부르지 않는다(숨김)**. 지금 부르는 곳은 건강 점검뿐. 429 를 받으면 10분 쉼·재시도 없음(aucPause).
+- **목록 ↔ 상세 정합**: `lib/market/types.ts` DETAIL_ID(소스별 상세를 열 수 있는 번호 형식) + visibleItems. 검색(search.ts)·홈 테마(trending.ts)·홈 카테고리 사진(home/data.ts)이 거른다. 단위 테스트가 목록 카드 → 번호 형식·주소 붙여넣기 왕복을 확인한다(tests/unit/market-health.test.ts, 표본 tests/fixtures/market).
+- **건강 점검** `lib/market/health.ts`·`health-run.ts`, 수동 실행 `POST /api/cron/market-health`(x-cron-secret 또는 운영자 세션).
+  - 점검: 메루카리(검색·상세)·메루카리 Shops(Shops 전용 검색 itemTypes ITEM_TYPE_BEYOND → 상세)·야후 플리마·야후옥션(숨김 소스, 기록만)·당근·중고나라. 검색 5건 이상 → 첫 판매중·열 수 있는 번호 1건 상세 → 제목·가격·사진. 사유: 차단(429·403)·결과 부족·필수 칸 누락·상세 없음·시간 초과·형식 변경·오류.
+  - 주기: pg_cron 을 더하지 않고 `/api/cron/ops-outbox`(1분, 0043)가 `after()` 로 maybeRunMarketHealth 를 부른다 → 마지막 기록이 6시간 지났을 때만 실제로 돈다(하루 4번, 마켓 호출 회당 약 12번). DB 변경·마이그레이션 없음.
+  - 기록: `cron_runs` job=`market_health`, detail.results(점검별 결과). ok=점검이 돌았는지(코드 오류면 false → 0043 트리거가 cron.failed).
+  - 알림: 보이는 소스의 실패마다 `ops_emit('cron.failed', code='market_health:<점검>:<사유>', path=/admin/errors)`. dedupe 키 `market:<점검>:<사유>:<6시간 칸>` → 같은 점검·같은 사유는 6시간에 1번. 에어쉽은 cron.failed 를 이미 받는다(새 이벤트 종류·에어쉽 수정 없음). 숨김 소스(야후옥션)·건너뜀은 알림 없음.
+  - 화면: /admin/errors 맨 위 「마켓 파서 상태」(점검별 상태·단서·마지막 성공). 운영 API `GET /api/ops/health` 에 `market {checked_at, ok, down[], checks{}}` 칸.
+  - 되돌리기: ops-outbox 의 `after(...)` 한 줄을 지우면 정기 점검이 멈춘다(기록·화면은 그대로).

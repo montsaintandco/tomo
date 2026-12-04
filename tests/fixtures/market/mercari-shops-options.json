@@ -1,0 +1,135 @@
+{
+ "name": "2JZykvxJS8w3vdMxQA9bK2",
+ "displayName": "マフラー 差し込み ネックウォーマー ショートマフラー 防寒 裏起毛 レディース メンズ キッズ 差し込みマフラー ワンタッチ ティペット 中綿 あったか 軽量 コンパクト 折りたたみ 洗える 洗濯可能 通勤 通学 ビジネス 自転車 登山 キャンプ ギフト",
+ "productTags": [],
+ "thumbnail": "https://assets.mercari-shops-static.com/-/small/plain/2JZykDdDAB8WFrkWjXFCkR.jpg@jpg",
+ "price": "880",
+ "createTime": "2026-11-24T04:59:45Z",
+ "updateTime": "2026-11-24T04:59:45Z",
+ "productDetail": {
+  "shop": {
+   "name": "XseutYXyJqcAv9CLCNWAKS",
+   "displayName": "ミニツーストア mini2x 卸にも対応",
+   "shopStats": {
+    "shopId": "XseutYXyJqcAv9CLCNWAKS",
+    "score": 5,
+    "reviewCount": "4586"
+   },
+   "enableMultiplePurchase": true,
+   "shopItems": [
+    {
+     "productId": "2JZykvxJS8w3vdMxQA9bK2",
+     "displayName": "マフラー 差し込み ネックウォーマー ショートマフラー 防寒 裏起毛 レディース",
+     "productTags": [],
+     "thumbnail": "https://assets.mercari-shops-static.com/-/small/plain/2JZykDdDAB8WFrkWjXFCkR.jpg@jpg",
+     "price": "880",
+     "auction": null
+    },
+    {
+     "productId": "2JZyiuUSRrUScZKRiopXFi",
+     "displayName": "車 自宅 椅子 シートクッション 低反発 クッション オフィス イス カー 座布",
+     "productTags": [],
+     "thumbnail": "https://assets.mercari-shops-static.com/-/small/plain/2JZyicaXBCdVLDjz3BQEYq.jpg@jpg",
+     "price": "2360",
+     "auction": null
+    }
+   ]
+  },
+  "photos": [
+   "https://assets.mercari-shops-static.com/-/large/plain/2JZykDdDAB8WFrkWjXFCkR.jpg@jpg",
+   "https://assets.mercari-shops-static.com/-/large/plain/2JZykDbMBRu4WU743LnEKN.jpg@jpg",
+   "https://assets.mercari-shops-static.com/-/large/plain/2JZykDatsYmCagAC2cmXof.jpg@jpg"
+  ],
+  "description": "【ご安心ください！ご購入前の大切のお知らせと事前ご確認事項】\n\n・【お洗濯・お手入れ方法について】\n本製品はご自宅の洗濯機で丸洗いが可能です。生地の風合いを長く保ち、摩擦による毛玉の発生を防ぐため、「洗濯ネットに入れて弱水流コース」での洗いを推奨しております。\n\n・【商品の色味・カラーについて】\n掲載画像はできる限り実物の色に近づけるよう調整しておりますが、お使いのスマートフォンやパソコンのモニタ",
+  "categories": [
+   {
+    "categoryId": "395",
+    "displayName": "マフラー",
+    "parentId": "38",
+    "rootId": "3088",
+    "hasChild": false
+   },
+   {
+    "categoryId": "38",
+    "displayName": "小物",
+    "parentId": "2",
+    "rootId": "3088",
+    "hasChild": true
+   },
+   {
+    "categoryId": "2",
+    "displayName": "メンズ",
+    "parentId": "3088",
+    "rootId": "3088",
+    "hasChild": true
+   },
+   {
+    "categoryId": "3088",
+    "displayName": "ファッション",
+    "parentId": "3088",
+    "rootId": "3088",
+    "hasChild": true
+   }
+  ],
+  "condition": {
+   "displayName": "新品、未使用",
+   "description": ""
+  },
+  "shippingMethod": {
+   "shippingMethodId": "1",
+   "displayName": "未定(出品者が手配)",
+   "isAnonymous": false
+  },
+  "shippingPayer": {
+   "shippingPayerId": "1",
+   "displayName": "送料込み(出品者負担)",
+   "code": "SELLER"
+  },
+  "shippingDuration": {
+   "shippingDurationId": "1",
+   "displayName": "1〜2日で発送",
+   "minDays": 1,
+   "maxDays": 2
+  },
+  "shippingFromArea": {
+   "shippingAreaCode": "jp01",
+   "displayName": "北海道"
+  },
+  "productStats": {
+   "productId": "2JZykvxJS8w3vdMxQA9bK2",
+   "score": 0,
+   "reviewCount": 0,
+   "likesCount": 2
+  },
+  "variants": [
+   {
+    "variantId": "2JZykvxVCcsji5k97B36HV",
+    "displayName": "ブラック",
+    "quantity": "2",
+    "size": "",
+    "attributes": [],
+    "maxQuantityPerOrder": 9999,
+    "soldOut": false
+   },
+   {
+    "variantId": "2JZykvxZd5cAkvrgqjkYNr",
+    "displayName": "グレー",
+    "quantity": "2",
+    "size": "",
+    "attributes": [],
+    "maxQuantityPerOrder": 9999,
+    "soldOut": false
+   },
+   {
+    "variantId": "2JZykvxbqDRDXhvxtYdvX8",
+    "displayName": "ネイビー",
+    "quantity": "3",
+    "size": "",
+    "attributes": [],
+    "maxQuantityPerOrder": 9999,
+    "soldOut": false
+   }
+  ],
+  "auction": null
+ }
+}

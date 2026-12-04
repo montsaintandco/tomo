@@ -4,19 +4,20 @@ import { yahooAuctionItem } from "@/lib/market/yahoo-auction";
 import { yahooFleaItem } from "@/lib/market/yahoo-flea";
 import { daangnItem } from "@/lib/market/daangn";
 import { joongnaItem } from "@/lib/market/joongna";
-import { LIVE_SOURCES, SOURCE_CURRENCY, type MarketSource, type MarketItemDetail } from "@/lib/market/types";
+import { LIVE_SOURCES, SOURCE_CURRENCY, detailIdOk, type MarketSource, type MarketItemDetail } from "@/lib/market/types";
 import { parseMarketUrl } from "@/lib/market/url";
 import { isMarketImageUrl } from "@/lib/url-guard";
 import { report } from "@/lib/observe";
+import { UNBUYABLE_OPTIONS } from "@/lib/unbuyable";
 
-// 마켓이 「없다」고 답한 실패(삭제·종료·잘못된 번호, 400 = 메루카리 Shops 번호처럼 못 읽는 번호) — 그 밖(차단·시간 초과·형식 변경)은 일시 오류
+// 마켓이 「없다」고 답한 실패(삭제·종료·잘못된 번호, 400 = 마켓이 잘못된 번호라고 답함(Shops 번호는 12/04 부터 Shops API 로 읽는다)) — 그 밖(차단·시간 초과·형식 변경)은 일시 오류
 export function isGoneError(msg: string): boolean {
   return / 40[04]\b|찾을 수 없어요|잘못된 상품 번호/.test(msg);
 }
 
 // 상세 읽기 + 실패 종류. 일시 오류는 error_events 에 남긴다(2026-12-03 야후 상세가 조용히 404 화면으로 바뀐 사고 — 기록이 없어 원인을 못 봤다)
 export async function loadItemResult(source: MarketSource, id: string): Promise<{ item: MarketItemDetail | null; gone: boolean }> {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return { item: null, gone: true }; // 경로 세그먼트 삽입 방지 (../, %23 등)
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !detailIdOk(source, id)) return { item: null, gone: true }; // 경로 세그먼트 삽입 방지 (../, %23 등)·못 읽는 번호 형식
   try {
     if (source === "mercari") return { item: await mercariItem(id), gone: false };
     if (source === "yahoo_auction") return { item: await yahooAuctionItem(id), gone: false };
@@ -46,12 +47,14 @@ export async function upsertExternalItem(
   sourceId: string,
   body: { title?: unknown; url?: unknown; images?: unknown; sellerName?: unknown },
   opts: { allowClientSnapshot: boolean }
-): Promise<{ id: string } | { error: string; status: number; code?: "auction" }> {
+): Promise<{ id: string } | { error: string; status: number; code?: "auction" | "options" }> {
   const live = LIVE_SOURCES.includes(source) ? await loadItem(source, sourceId) : null;
   const now = new Date().toISOString();
   // 경매(입찰형)는 현재가로 살 수 없다 — 담기·대행 신청 모두 거부(B0). 스냅샷도 적지 않는다:
   // fetched_at 을 새로 쓰면 재확인이 마켓을 못 읽었을 때 15분 캐시를 믿고 진행할 수 있다
   if (live?.auction) return { error: "경매 상품은 지금 지원하지 않아요", status: 409, code: "auction" };
+  // 옵션을 골라야 하는 Shops 상품 — 장바구니·대행 신청 모두 거부(옵션 칸이 없어 잘못 사는 사고 방지). 스냅샷도 적지 않는다(경매와 같은 이유)
+  if (live?.unbuyable === UNBUYABLE_OPTIONS) return { error: "옵션을 골라야 하는 상품은 지금 지원하지 않아요", status: 409, code: "options" };
 
   if (live) {
     const { data, error } = await admin.from("external_items").upsert({

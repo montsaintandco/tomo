@@ -1,0 +1,107 @@
+// 마켓 파서 건강 점검(2026-12-04, docs/aaa/index 12/03 플리마 차단 사고의 재발 방지).
+// 소스마다 「검색 MIN_RESULTS 건 이상 → 그중 1건 상세 파싱 성공 → 필수 칸(제목·가격·사진)」을 본다.
+// 운영 서버에서 돌아야 IP 차단(429·403)까지 잡힌다 — 부르는 곳은 health-run.ts(6시간마다, 마켓 호출 약 12번).
+// 이 파일의 summarizeHealth 는 서버 전용 import 가 없어 어드민 화면·운영 API 가 같이 쓴다.
+import type { MarketItem, MarketItemDetail, MarketSource } from "./types";
+
+export type HealthReason = "ok" | "blocked" | "empty" | "missing_fields" | "gone" | "timeout" | "format" | "error" | "skipped";
+export type HealthResult = {
+  check: string;          // 예 mercari_search, mercari_shops_detail
+  source: MarketSource;
+  ok: boolean;
+  reason: HealthReason;
+  n?: number;             // 검색 건수
+  id?: string;            // 상세를 읽은 상품 번호
+  ms: number;
+  msg?: string;           // 실패 단서(오류 문구 앞 160자)
+  hidden?: boolean;       // LIVE_SOURCES 밖(야후옥션) — 기록만, 알림 없음
+};
+
+export const MIN_RESULTS = 5;
+
+export const REASON_LABEL: Record<HealthReason, string> = {
+  ok: "정상", blocked: "차단(429·403)", empty: "결과 부족", missing_fields: "필수 칸 누락", gone: "상세 없음(400·404)",
+  timeout: "시간 초과", format: "형식 변경", error: "오류", skipped: "건너뜀",
+};
+
+/** 오류 문구 → 사유. 차단을 먼저 본다(차단 화면이 404·403 으로 오기도 한다) */
+export function classify(msg: string): HealthReason {
+  if (/\b(429|403)\b|차단/.test(msg)) return "blocked";
+  if (/ 40[04]\b|찾을 수 없어요|잘못된 상품 번호/.test(msg)) return "gone";
+  if (/timeout|timed out|aborted/i.test(msg)) return "timeout";
+  if (/형식 변경|추출 실패|Unexpected token|JSON/i.test(msg)) return "format";
+  return "error";
+}
+
+/** 비어 있는 필수 칸 이름 — 제목·가격(>0)·사진 */
+export function missingFields(it: MarketItem | MarketItemDetail): string[] {
+  const imgs = "images" in it ? it.images : [];
+  return [
+    !it.title?.trim() && "title",
+    !(Number(it.price) > 0) && "price",
+    !(it.thumb || imgs?.length) && "image",
+  ].filter((x): x is string => !!x);
+}
+
+const errMsg = (e: unknown) => {
+  const cause = e instanceof Error ? (e.cause as { code?: string; message?: string } | undefined) : undefined;
+  return ((e instanceof Error ? e.message : String(e)) + (cause ? ` (${cause.code ?? cause.message ?? ""})` : "")).slice(0, 160);
+};
+
+export type HealthPair = {
+  prefix: string; source: MarketSource; hidden?: boolean;
+  search: () => Promise<MarketItem[]>;
+  detail: (id: string) => Promise<MarketItemDetail>;
+  pick?: (it: MarketItem) => boolean; // 상세 표본 고르기(기본: 상세를 열 수 있는 번호·판매 중)
+};
+
+/** 한 소스: 검색 → 1건 상세. 마켓 부담을 줄이려고 차례로 부른다(호출부도 소스를 차례로 돈다) */
+export async function checkPair(p: HealthPair, idOk: (s: MarketSource, id: string) => boolean): Promise<HealthResult[]> {
+  const base = { source: p.source, ...(p.hidden ? { hidden: true } : {}) };
+  let t = Date.now();
+  let items: MarketItem[];
+  try {
+    items = await p.search();
+  } catch (e) {
+    const msg = errMsg(e);
+    return [{ ...base, check: `${p.prefix}_search`, ok: false, reason: classify(msg), ms: Date.now() - t, msg },
+      { ...base, check: `${p.prefix}_detail`, ok: false, reason: "skipped", ms: 0, msg: "검색 실패" }];
+  }
+  const n = items.length;
+  const firstMissing = items[0] ? missingFields(items[0]) : [];
+  const search: HealthResult = n < MIN_RESULTS
+    ? { ...base, check: `${p.prefix}_search`, ok: false, reason: "empty", n, ms: Date.now() - t, msg: `${n}건(기준 ${MIN_RESULTS}건)` }
+    : firstMissing.length ? { ...base, check: `${p.prefix}_search`, ok: false, reason: "missing_fields", n, ms: Date.now() - t, msg: firstMissing.join(",") }
+    : { ...base, check: `${p.prefix}_search`, ok: true, reason: "ok", n, ms: Date.now() - t };
+  const sample = items.find((it) => idOk(it.source, it.sourceId) && !it.soldOut && (p.pick?.(it) ?? true));
+  // 검색 결과가 있는데 상세를 열 수 있는 번호가 하나도 없으면 목록↔상세 어긋남(번호 형식 변경)이다
+  if (!sample) return [search, n
+    ? { ...base, check: `${p.prefix}_detail`, ok: false, reason: "format", ms: 0, msg: "상세를 열 수 있는 번호 없음" }
+    : { ...base, check: `${p.prefix}_detail`, ok: false, reason: "skipped", ms: 0, msg: "검색 0건" }];
+  t = Date.now();
+  try {
+    const d = await p.detail(sample.sourceId);
+    const miss = missingFields(d);
+    return [search, miss.length
+      ? { ...base, check: `${p.prefix}_detail`, ok: false, reason: "missing_fields", id: sample.sourceId, ms: Date.now() - t, msg: miss.join(",") }
+      : { ...base, check: `${p.prefix}_detail`, ok: true, reason: "ok", id: sample.sourceId, ms: Date.now() - t }];
+  } catch (e) {
+    const msg = errMsg(e);
+    // 방금 검색에 나온 상품의 「없음」은 파서·번호 형식 문제다(Shops 400 사고) — 실패로 센다
+    return [search, { ...base, check: `${p.prefix}_detail`, ok: false, reason: classify(msg), id: sample.sourceId, ms: Date.now() - t, msg }];
+  }
+}
+
+export type HealthRow = { ok: boolean; created_at: string; detail: { results?: HealthResult[] } | null };
+export type HealthState = { check: string; source: MarketSource; ok: boolean; reason: HealthReason; at: string; lastOkAt: string | null; msg?: string; hidden?: boolean; n?: number };
+
+/** 최근 점검 기록(새것부터) → 점검 항목별 마지막 결과·마지막 성공 시각 */
+export function summarizeHealth(rows: HealthRow[]): { checkedAt: string | null; checks: HealthState[]; down: string[] } {
+  const latest = rows.find((r) => r.detail?.results?.length);
+  if (!latest) return { checkedAt: null, checks: [], down: [] };
+  const checks = latest.detail!.results!.map((r): HealthState => {
+    const lastOk = r.ok ? latest.created_at : rows.find((x) => x.detail?.results?.some((y) => y.check === r.check && y.ok))?.created_at ?? null;
+    return { check: r.check, source: r.source, ok: r.ok, reason: r.reason, at: latest.created_at, lastOkAt: lastOk, ...(r.msg ? { msg: r.msg } : {}), ...(r.hidden ? { hidden: true } : {}), ...(r.n != null ? { n: r.n } : {}) };
+  });
+  return { checkedAt: latest.created_at, checks, down: checks.filter((c) => !c.ok && !c.hidden && c.reason !== "skipped").map((c) => `${c.check}:${c.reason}`) };
+}

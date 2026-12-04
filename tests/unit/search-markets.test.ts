@@ -18,13 +18,13 @@ describe("searchMarkets", () => {
 
   it("0건이면 넓힌 검색어로 다시 찾고, 살 수 없는 출품은 따로 돌려준다", async () => {
     mercariSearchPage.mockImplementation(async (kw: string) =>
-      kw === "韓国 ミニカー" ? { items: [mk("a"), mk("b", "〇〇様専用")], next: "tok2" } : { items: [], next: "" });
+      kw === "韓国 ミニカー" ? { items: [mk("m1"), mk("m2", "〇〇様専用")], next: "tok2" } : { items: [], next: "" });
     const { searchMarkets } = await import("../../lib/market/search");
     const r = await searchMarkets("한국산 미니카", "mercari", {}, "JPY", 1);
     expect(r.widenedFrom).toBe("韓国産ミニカー");
     expect(r.queries.mercari).toBe("韓国 ミニカー");
-    expect(r.items.map((i) => i.sourceId)).toEqual(["a"]);
-    expect(r.excluded.map((i) => i.sourceId)).toEqual(["b"]);
+    expect(r.items.map((i) => i.sourceId)).toEqual(["m1"]);
+    expect(r.excluded.map((i) => i.sourceId)).toEqual(["m2"]);
     expect(r.mercariMore).toEqual({ token: "tok2", term: "韓国 ミニカー", f: { min: undefined, max: undefined } });
   });
 

@@ -8,7 +8,7 @@ import { joongnaSearch } from "./joongna";
 import { translateTexts } from "@/lib/translate";
 import { pickTrendingItems, TRENDING, type TrendingTheme } from "./trending-data";
 import { getThemes } from "./themes";
-import { LIVE_SOURCES, SOURCE_CURRENCY, type MarketItem, type MarketSource } from "./types";
+import { LIVE_SOURCES, SOURCE_CURRENCY, visibleItems, type MarketItem, type MarketSource } from "./types";
 
 export type TrendingSection = { theme: TrendingTheme; items: MarketItem[] };
 
@@ -28,7 +28,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 
 async function fetchTheme(theme: TrendingTheme): Promise<MarketItem[]> {
   const results = await Promise.all(theme.sources.filter((s) => LIVE_SOURCES.includes(s)).map((s) =>
-    withTimeout(SEARCHERS[s](theme.term).catch(() => [] as MarketItem[]), SOURCE_TIMEOUT_MS, [] as MarketItem[])
+    withTimeout(SEARCHERS[s](theme.term).then(visibleItems).catch(() => [] as MarketItem[]), SOURCE_TIMEOUT_MS, [] as MarketItem[])
   ));
   const picked = pickTrendingItems(results);
   // 빈 결과를 1시간 캐시하면 안 되므로 throw → 캐시 저장 안 됨, 호출부가 []로 받는다
