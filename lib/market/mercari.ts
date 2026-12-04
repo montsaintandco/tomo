@@ -66,7 +66,11 @@ async function mercariFetchLive(method: "GET" | "POST", path: string, body?: unk
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`Mercari API ${res.status}`);
+  if (!res.ok) {
+    // 삭제된 상품도 403 이 온다(InvisibleItemException, 2026-12-04 실측) — 차단 403 과 가르려고 오류 코드를 붙인다
+    const code = await Promise.resolve().then(() => res.json()).then((j) => j?.errors?.[0]?.code).catch(() => undefined);
+    throw new Error(`Mercari API ${res.status}${typeof code === "string" ? ` (${code.slice(0, 40)})` : ""}`);
+  }
   return res.json();
 }
 

@@ -109,7 +109,8 @@ async function sellerCancels(source: MarketSource, sellerName: string): Promise<
   }
 }
 
-const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|preview/i; // app/listings/[id] 와 같은 판별
+// 2026-12-04: GoogleOther(「bot」이 없는 구글 크롤러, 시간당 약 700건)·헤드리스·스크립트 도구도 봇 — 마켓·번역·비슷한 상품 검색을 부르지 않는다
+const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|preview|GoogleOther|Google-|HeadlessChrome|python|curl|wget|httpx|axios|go-http|scrapy|okhttp|node-fetch/i;
 
 // 마켓을 지금 못 읽었을 때(차단·시간 초과·형식 변경) — 404 「없는 페이지」와 구분한다. 색인은 generateMetadata 의 noindex 가 막는다
 const UNAVAILABLE = {
@@ -146,11 +147,12 @@ export default async function ExternalItemPage(props: {
   // 야후옥션은 LIVE_SOURCES 밖(검색·추천에 안 나온다). 사람이 주소·번호를 붙여넣어 온 경우만 상세를 1번 읽어 「경매 · 구경만」으로 보인다(2026-12-04).
   // 구매·입찰 버튼·찜·최근 본 상품·비슷한 상품(야후 검색 호출)은 없다. 못 읽으면(차단 500 등) 404 대신 「불러오지 못했어요」
   const viewOnly = source === "yahoo_auction";
+  const isBot = BOT_UA.test((await headers()).get("user-agent") ?? "");
   // 라이브 파싱과 캐시 조회를 동시에 — 캐시는 파서 실패·한국 소스 어드민 등록분 폴백
   const [{ item: live, gone }, { data: cached }] = await Promise.all([
     // 크롤러는 마켓을 부르지 않는다(캐시만) — 크롤이 몰리면 서버 IP 가 마켓에 차단된다(2026-12-03 야후 429). 상세는 noindex 라 본문이 없어도 된다
     !LIVE_SOURCES.includes(source) && !viewOnly ? Promise.resolve({ item: null, gone: true })
-      : BOT_UA.test((await headers()).get("user-agent") ?? "") ? Promise.resolve({ item: null, gone: false })
+      : isBot ? Promise.resolve({ item: null, gone: false })
       : loadItemResult(source, params.id),
     supabase.from("external_items").select("*").eq("source", source).eq("source_id", params.id).maybeSingle(),
   ]);
@@ -224,7 +226,7 @@ export default async function ExternalItemPage(props: {
     [t(lang, "detail.shipFrom"), <span key="f" className="inline-flex items-center gap-1.5"><CountryChip country={sourceCountry} />{shipFrom && <span lang={shipFromLang}>{shipFrom}</span>}</span>],
   ];
 
-  const similar = (
+  const similar = isBot ? null : ( // 봇에는 비슷한 상품(마켓 검색 호출)을 안 그린다
     <Suspense fallback={<SimilarSkeleton />}>
       <Similar source={source} id={params.id} title={item.title} rate={viewer.rate} viewerCurrency={viewer.currency} lang={lang} viewer={viewer} />
     </Suspense>

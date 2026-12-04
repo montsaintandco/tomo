@@ -7,7 +7,7 @@ vi.mock("../../lib/market/http", async (orig) => ({ ...(await orig<object>()), f
 const report = vi.fn();
 vi.mock("../../lib/observe", () => ({ report: (...a: unknown[]) => report(...a) }));
 
-import { loadItemResult, isGoneError } from "../../lib/market/item";
+import { loadItemResult, isGoneError, detailHits, detailBudget } from "../../lib/market/item";
 import { fleaPause } from "../../lib/market/yahoo-flea";
 
 const html = (body: string, status = 200) => ({ ok: status < 400, status, text: async () => body, json: async () => ({ items: [] }) });
@@ -16,7 +16,7 @@ const FLEA_PAGE = `<html><script id="__NEXT_DATA__" type="application/json">${JS
   props: { initialState: { itemsState: { items: { item: { id: "z738546624", title: "ポケモンカード BOX", price: 7300, status: "OPEN", description: "未開封", media: [{ content: { url: "https://img/1.jpg" } }], seller: { id: "s1", nickname: "n" } } } } } },
 })}</script></html>`;
 
-beforeEach(() => { fetchWithRetry.mockReset(); report.mockReset(); fleaPause.until = 0; });
+beforeEach(() => { fetchWithRetry.mockReset(); report.mockReset(); fleaPause.until = 0; detailHits.clear(); });
 
 describe("상세 실패 종류", () => {
   it("플리마 표본은 정상 파싱", async () => {
@@ -65,5 +65,26 @@ describe("상세 실패 종류", () => {
     expect(isGoneError("Yahoo Flea 403")).toBe(false);
     expect(isGoneError("Yahoo Flea 429 (x)")).toBe(false);
     expect(isGoneError("This operation was aborted")).toBe(false);
+    // 2026-12-04: 메루카리 삭제 상품은 403 + InvisibleItemException — 「없음」. 코드 없는 403 은 차단(일시 오류)
+    expect(isGoneError("Mercari API 403 (InvisibleItemException)")).toBe(true);
+    expect(isGoneError("Mercari API 403")).toBe(false);
+  });
+
+  it("쉬는 동안(차단 대기 중) 들어온 요청은 기록하지 않는다 — 429 한 번만", async () => {
+    fetchWithRetry.mockResolvedValue(html("<title>x</title>", 429));
+    await loadItemResult("yahoo_flea", "z1234567");
+    for (let i = 0; i < 5; i++) await loadItemResult("yahoo_flea", "z7654321");
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("마켓별 분당 상한 — 넘으면 마켓을 안 부르고 일시 오류(기록 없음), 1분 뒤 풀림", async () => {
+    fetchWithRetry.mockImplementation(async (url: string) => (url.includes("/api/v1/search") ? html("") : html(FLEA_PAGE)));
+    for (let i = 0; i < 12; i++) expect((await loadItemResult("yahoo_flea", "z738546624")).item).not.toBeNull();
+    const calls = fetchWithRetry.mock.calls.length;
+    expect(await loadItemResult("yahoo_flea", "z738546624")).toEqual({ item: null, gone: false });
+    expect(fetchWithRetry.mock.calls.length).toBe(calls);
+    expect(report).not.toHaveBeenCalled();
+    expect(detailBudget("yahoo_flea", Date.now() + 61_000)).toBe(true);
+    expect(detailBudget("daangn")).toBe(true); // 상한 없는 소스
   });
 });

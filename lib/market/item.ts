@@ -13,14 +13,30 @@ import { lineVerdict, readVariants } from "@/lib/cart-line";
 
 // 마켓이 「없다」고 답한 실패(삭제·종료·잘못된 번호, 400 = 마켓이 잘못된 번호라고 답함(Shops 번호는 12/04 부터 Shops API 로 읽는다)) — 그 밖(차단·시간 초과·형식 변경)은 일시 오류
 export function isGoneError(msg: string): boolean {
+  if (/InvisibleItemException/.test(msg)) return true; // 메루카리는 삭제된 상품에 403 + 이 코드를 준다(2026-12-04 실측, sub_error_code 410) — 차단 403 과 다르다
   // 차단 화면이 404 로 오기도 한다(야후 現在表示できません, 2026-12-04) — 그건 「없음」이 아니라 일시 오류(health.ts classify 와 같은 순서)
   if (/\b(429|403)\b|차단|現在表示できません|Access Denied|Too Many Requests/i.test(msg)) return false;
   return / 40[04]\b|찾을 수 없어요|잘못된 상품 번호/.test(msg);
 }
 
+// 마켓별 상세 호출 분당 상한(서버 프로세스 하나 기준). 넘으면 마켓을 안 부르고 캐시·「불러오지 못했어요」 —
+// 2026-12-04 05:53 UTC IONOS 호스팅 IP 가 브라우저 UA 로 상세를 2분에 70여 건(플리마 25) 훑자 야후가 서버 IP 에 429 를 줬다
+export const DETAIL_PER_MIN: Partial<Record<MarketSource, number>> = { yahoo_flea: 12, yahoo_auction: 6, mercari: 60 };
+export const detailHits = new Map<MarketSource, number[]>();
+export function detailBudget(source: MarketSource, now = Date.now()): boolean {
+  const max = DETAIL_PER_MIN[source];
+  if (!max) return true;
+  const hits = (detailHits.get(source) ?? []).filter((t) => now - t < 60_000);
+  const ok = hits.length < max;
+  if (ok) hits.push(now);
+  detailHits.set(source, hits);
+  return ok;
+}
+
 // 상세 읽기 + 실패 종류. 일시 오류는 error_events 에 남긴다(2026-12-03 야후 상세가 조용히 404 화면으로 바뀐 사고 — 기록이 없어 원인을 못 봤다)
 export async function loadItemResult(source: MarketSource, id: string): Promise<{ item: MarketItemDetail | null; gone: boolean }> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !detailIdOk(source, id)) return { item: null, gone: true }; // 경로 세그먼트 삽입 방지 (../, %23 등)·못 읽는 번호 형식
+  if (!detailBudget(source)) { console.warn(`[market] ${source} detail ${id}: 분당 상한`); return { item: null, gone: false }; }
   try {
     if (source === "mercari") return { item: await mercariItem(id), gone: false };
     if (source === "yahoo_auction") return { item: await yahooAuctionItem(id), gone: false };
@@ -32,6 +48,8 @@ export async function loadItemResult(source: MarketSource, id: string): Promise<
     const msg = (e instanceof Error ? e.message : String(e)) + (cause ? ` (${cause.code ?? cause.message ?? ""})` : "");
     const gone = isGoneError(msg);
     console.error(`[market] ${source} detail ${id}: ${msg}`);
+    // 쉬는 동안 들어온 요청은 기록하지 않는다 — 쉬기를 시작한 429 한 번만 남긴다(errors 급증 알림이 스스로 불어나지 않게)
+    if (/차단 대기/.test(msg)) return { item: null, gone: false };
     // id 는 경로에만 — 메시지가 같으면 한 행으로 합쳐진다. 「없음」도 단서(길이·title)와 함께 남기되 알림은 안 보낸다(삭제 상품은 흔하다)
     report({ source: "server", message: `market ${gone ? "gone" : "detail"} ${source}: ${msg}`.slice(0, 300), stack: e instanceof Error ? e.stack : null, path: `/global/${source}/${id}`, quiet: gone });
     return { item: null, gone }; // 파서 실패·품절·차단 → 캐시 폴백
