@@ -944,3 +944,72 @@ lookup key 이름의 `2900`
 - R2(트리거·크론 주소): 이번 트랙은 크론 주소·DB 함수를 건드리지 않았다. `customs-cron` 은 출고 알림톡 대상 목록을 요청 사이트 프리셋으로 정한다 — 크론이 `tenant` 도메인으로 불리면 `ops_settings partners` 를 읽는다. R2 가 크론 주소를 사이트별로 바꿀 때 이 점을 같이 본다. 입금 문자 훅도 같다(`tenant` 는 `bank_sms` 설정 필요).
 - R9·R10(돈): 멤버십 회비 값(`NEGO_SUB_PRICE_JPY`)을 바꾸는 트랙(R12 포함)은 **Stripe 가격을 먼저 만들고 배포 때 `membership_price_id` 를 바꿔야 한다.** 안 바꾸면 카드 가입이 닫히고 시스템 상태에 「멤버십 카드 가격 확인 필요」가 뜬다. 결제창 생성 순서·파라미터는 이번에 바뀌지 않았다.
 - `connectedSiteOfPayment` 는 두 번째 인자를 받는다. 돈 트랙이 이 판정을 새로 쓸 때 기본값(요청 사이트)을 쓰면 된다.
+## R2 결과 (2026-12-04)
+
+에어쉽 커밋 `c947ef79`(`migrate-vercel`). 운영 DB 함수 4개 교체·새 함수 2개·크론 20개 명령 교체·설정 행 1개. 화면·서버 코드는 안 바뀌었다(검사 파일 1개만). `worker/` 무변경.
+
+### 호출 전수(2026-12-04 운영 다시 읽음)
+
+| 종류 | 이름 | 부르는 주소 | 비밀 | 호출 조건 |
+|---|---|---|---|---|
+| 트리거 함수 | `_app_push_on_notification`(`notifications` insert) | `/api/app/v1/push/dispatch`, 본문 `{notification_id}`, 시간 제한 5초 | `integration_secrets(push).dispatch_secret` → `x-push-secret` | 링크가 `/admin/%` 아님·`worker_down/up` 아님·비밀 있음 |
+| 트리거 함수 | `_wp_enqueue` ← `_wp_orders_after`(orders insert·update)·`_wp_shipments_after`(shipments update) | `/api/web-push-dispatch`, 15초 | `integration_secrets(web_push).dispatch_secret` | 비밀 있음·제외 회원 아님·`admin_push_log` 첫 기록 |
+| 트리거 함수 | `_wp_inquiry_after`(`inquiries` insert) | `/api/web-push-dispatch`, 본문 `{kind:inquiry}`, 15초 | 같음 | 비밀 있음·첫 기록 |
+| 크론 함수 | `voucher_charge_pending_alert`(크론 `*/2`) | `/api/web-push-dispatch` + 본문·텔레그램 속 링크 `/admin/vouchers` | 같음 + 텔레그램 | 입금 대기 충전 10분 경과·첫 기록 |
+| 크론 명령 | 20개(에어쉽 19·요루 1): customs-cron·kw-alerts·kw-digest 2·kw-judge·lotos-cron·nego-track·news-ingest·alimtalk_outbox(대기 행 있을 때만)·card_holds·clarity 2·morning_brief·security-logs·seo_indexnow_daily·seo_indexnow_daily_yoru·**signup-geo(12/04 새로)**·site_bids·topup_holds·unpaid | 경로·시간 제한은 에어쉽 `docs/baseline/2026-12-04-r2/cron.md` | Vault `airship_cron_secret` → `Authorization: Bearer` | 일정대로 |
+
+- 제3자 주소만 부르는 것(대상 아님): `_tg_send`(api.telegram.org). 그 밖에 `jp.mercari.com`·`auctions.yahoo.co.jp` 글자가 있는 함수 3개는 링크 글자일 뿐 호출이 없다. Supabase 웹훅 트리거 0개.
+- 운영 정의는 기준선(12-03)과 같았다(4개 md5 그대로). 보안 담당이 바꾼 함수는 이 4개와 겹치지 않는다.
+
+### 설정 방식
+
+- `ops_settings` 키 `app_base` = `{"url": "<기본 주소>", "sites": {"<사이트 키>": "<주소>"}}`. 에어쉽 운영 = `{"url":"https://airship.click","sites":{"yoru":"https://yoru.help"}}`(요루 색인 크론 1개 때문에 `sites`).
+- `public.app_base_url(_site text default null)`: STABLE, security definer, 행이 없거나 `http(s)://호스트` 모양이 아니면 null, 끝 `/` 제거. anon·authenticated 실행 권한 없음.
+- 함수 4개: 「비밀 없으면 끝」 바로 뒤에 「주소 없으면 끝」 한 줄, 주소 리터럴 → `public.app_base_url() || '/api/…'`. 바우처 함수의 링크 변수는 `coalesce(app_base_url() || '/admin/vouchers', '/admin/vouchers')`(주소 없으면 상대 링크, 텔레그램 글은 그대로 나감), 웹푸시 조건에 `and app_base_url() is not null`.
+- `public.cron_call(_path, _timeout_ms default 5000, _site default null)`: 크론 명령과 같은 요청(POST, `Content-Type`·`Authorization: Bearer <Vault>`, 본문 `{}`). 주소·비밀이 없으면 null(실행은 성공). 크론 20개는 `cron.alter_job` 으로 명령만 `select public.cron_call('/api/…', <ms>)`(주석·알림톡 `WHERE EXISTS` 그대로). jobid·이름·주기·켜짐 그대로. Vault 이름 그대로.
+- 마이그레이션 `20261204130000_app_base_url_triggers`·`20261204130100_app_base_url_cron`(+ `.down.sql` = 운영 원문 바이트 그대로, CRLF 보존 `-text`). 마이그레이션에 서버 주소 글자 없음. 주소 값은 에어쉽 전용 `docs/sql/20261204130000_app_base.prod-seed.sql` 에만.
+- 가드: 교체 대상 정의(공백 무시 md5)·크론 명령(md5)이 예상과 다르면 멈춤. 푸시·크론 비밀이 있는 DB 에서 `app_base` 가 없으면 멈춤(알림이 조용히 끊기는 것 방지). 크론은 「설정 주소 || 경로」의 md5 가 옛 주소와 다르면 멈춤. 자리표시 작업(`net.http_` 없음)은 건너뜀.
+
+### 묶음별 적용·증명·관찰(KST)
+
+| 묶음 | 적용 | 증명(운영에서 전부 롤백) | 운영 관찰 |
+|---|---|---|---|
+| ① 설정 행 | 10:4x | — | `app_base_url()` = airship.click, `('yoru')` = yoru.help |
+| ② 함수 4개 + `app_base_url` | 10:43 | pg_net 은 커밋된 요청만 보냄(롤백된 시험 요청 id 32589 응답 없음, 뒤 요청은 응답). 앱 푸시·문의·주문 웹푸시·바우처(웹푸시+텔레그램) 5건 요청이 전후 같음(방법·주소·헤더 md5·본문·시간 제한), 관리자 알림 본문 같음. 설정 없음 → 우리 서버 호출 0, 트리거·함수 성공 | 10분: 크론 78회 전부 성공, 응답 21건 전부 200. 실제 웹푸시·앱 푸시 이벤트 0건 → **운영 실이벤트 미관찰**(리허설 증명으로 대체) |
+| ③ 크론 20개 + `cron_call` | 10:53 | 20개(+알림톡 조건 뺀 형태) 요청 전후 같음. 설정 없음 → 0건 | 10분: 바뀐 작업 9종 27회 전부 성공, 응답 전부 200(전 2시간 200 276·null 2). 크론 실패 0 |
+
+- 운영 적용은 마이그레이션 파일 본문 그대로(대시보드 pg-meta). 적용 뒤 `pg_get_functiondef` = 파일 본문(글자 단위), 크론 명령 = 계획(20개), 이름·jobid·주기 불변.
+- 적용 직전·직후 전체 md5 대조: R2 4개 + 새 2개 말고 바뀐 것은 다른 세션의 `admin_create_quote_order`·`admin_request_order_shipping`(`20261204120000`, 같은 시간 적용)뿐.
+- 로컬 리허설(`scripts/rehearsal`, PG 17): 345/350(실패 5 = R1 과 같음). 크론 25개 중 명령에 주소 0·`net.http_` 0, 함수 본문 주소 0. 비밀을 넣어도 설정 없으면 호출 0, `testmall.example` 을 넣으면 6건 모두 그 주소.
+
+### 바뀐 함수 md5(전 → 후)
+
+| 함수 | 전 | 후 |
+|---|---|---|
+| `_app_push_on_notification` | `faea6337…` | `fb445562…` |
+| `_wp_enqueue` | `9e0a23fb…` | `136a2584…` |
+| `_wp_inquiry_after` | `6159c717…` | `b080806c…` |
+| `voucher_charge_pending_alert` | `9f2e2349…` | `e76caf43…` |
+| `app_base_url`(새) | — | `b5879d53…` |
+| `cron_call`(새) | — | `1da31b05…` |
+
+전체 값은 에어쉽 `docs/baseline/2026-12-04-r2/`(README·`functions-md5.tsv` 577개·`cron.md` 42개).
+
+### 검증
+
+- `npm run check` 273개 전부 통과(로컬). Actions `checks` #36·`server-image` #193 초록(R2 커밋 포함한 뒤 커밋 기준, R2 단독 실행은 다음 푸시에 밀려 취소). `unpaid-cron.check` 의 문서 단언을 `cron_call('/api/cron/unpaid', 60000)` 로 바꿨다(문서가 바뀐 만큼만).
+- 화면·서버 코드 변경 없음 → 금지 문자열·HTML 비교 대상 변화 없음. vite build 는 하지 않았다(번들 입력 무변경).
+- `docs/setup-*-cron.sql` 13개: 명령을 `cron_call` 로(파일에 서버 주소 없음, 주석의 수동 curl 예 1줄만).
+
+### 보류한 것
+
+- `negotiation-track.yml`(수동 실행 전용)의 `airship-mint-delivery.vercel.app`: 2026-12-04 11시 KST 확인 결과 **402 `DEPLOYMENT_DISABLED`(죽은 주소)**. `airship.click` 으로 고치자고 제안만 한다(결정 8·11, 답 전까지 그대로). `sites.airship.domains` 의 같은 주소도 같이 판단.
+- R2 뒤 실행을 본 작업: 10종(11:14 KST 까지 77회 전부 성공, 응답 200 46·null 1). `customs-cron`(11:10) 도 성공. null 1건은 `customs-cron` 의 5초 시간 제한 초과로, R2 전에도 매시 :10 마다 같았다(09:10·10:10). 아직 실행 차례가 안 온 작업: news-ingest·lotos-cron·kw-digest 2·clarity 2·morning_brief·indexnow 2·signup-geo. 요청 같음은 리허설로 증명했다.
+- 새 고객사 DB 에서 실제 크론·푸시를 돌리는 것은 R11(실제 시험 사이트).
+
+### R9·R10 이 알아야 할 것
+
+- 돈 함수를 바꾸는 마이그레이션이 이 4개 함수(`voucher_charge_pending_alert` 등)를 다시 정의하면 주소 줄을 `public.app_base_url()` 형태로 유지한다. 옛 파일 본문을 복사하면 주소 리터럴이 되살아난다. 교체 전 운영 정의를 다시 읽는다(`docs/baseline/2026-12-04-r2`).
+- 새 크론은 `select public.cron_call('/api/…', <ms>)` 로 등록한다. `net.http_post` 에 주소를 직접 쓰지 않는다.
+- 트리거 안 외부 호출은 「비밀 없음 → 끝, 주소 없음 → 끝」 순서로 본 거래를 막지 않는다. 같은 모양을 따른다.
+- 운영 DB 에서 롤백 시험으로 pg_net 요청을 비교할 때: 예외 처리 블록이 있는 함수의 큐 행은 하위 트랜잭션 xid 라 `xmin = 최상위 xid` 로 못 찾는다. 본문의 시험 id 로 찾는다(`docs/sql/20261204130000_r2.rollback-test.sql`).
