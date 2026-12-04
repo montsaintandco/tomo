@@ -46,7 +46,7 @@ export async function yahooFleaSearch(keyword: string, f: SearchFilters = {}): P
 
 async function sellerItems(sellerId: string, exclude: string): Promise<MarketItem[] | undefined> {
   try {
-    const items = await searchApi(new URLSearchParams({ sellerId, open: "1", results: "9", sort: "openTime", order: "desc" }).toString());
+    const items = await searchApi(new URLSearchParams({ sellerIds: sellerId, open: "1", results: "9", sort: "openTime", order: "desc" }).toString());
     const list = items.map(toItem).filter((i) => i.sourceId !== exclude).slice(0, 8);
     return list.length ? list : undefined;
   } catch { return undefined; }
