@@ -151,6 +151,9 @@ describe("건강 점검 판정", () => {
   it("사유 분류", () => {
     expect(classify("Yahoo Flea 429 (Yahoo! JAPAN - ご覧になろうとしているページは現在表示できません。)")).toBe("blocked");
     expect(classify("Mercari API 403")).toBe("blocked");
+    // 2026-12-04 운영: 야후옥션 상세가 500 상태로 차단 화면을 줌
+    expect(classify("Yahoo Auction 500 (Yahoo! JAPAN - ご覧になろうとしているページは現在表示できません。)")).toBe("blocked");
+    expect(classify("Yahoo Flea 404 (Yahoo!フリマ（旧PayPayフリマ）)")).toBe("gone");
     expect(classify("Mercari API 400")).toBe("gone");
     expect(classify("The operation was aborted due to timeout")).toBe("timeout");
     expect(classify("야후 응답 형식 변경")).toBe("format");

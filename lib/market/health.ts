@@ -24,9 +24,10 @@ export const REASON_LABEL: Record<HealthReason, string> = {
   timeout: "시간 초과", format: "형식 변경", error: "오류", skipped: "건너뜀",
 };
 
-/** 오류 문구 → 사유. 차단을 먼저 본다(차단 화면이 404·403 으로 오기도 한다) */
+/** 오류 문구 → 사유. 차단을 먼저 본다(차단 화면이 404·403·500 으로 오기도 한다 —
+ * 2026-12-04 운영 점검에서 야후옥션 상세가 500 + 「Yahoo! JAPAN - ご覧になろうとしているページは現在表示できません。」(플리마 429 와 같은 차단 화면)) */
 export function classify(msg: string): HealthReason {
-  if (/\b(429|403)\b|차단/.test(msg)) return "blocked";
+  if (/\b(429|403)\b|차단|現在表示できません|Access Denied|Too Many Requests/i.test(msg)) return "blocked";
   if (/ 40[04]\b|찾을 수 없어요|잘못된 상품 번호/.test(msg)) return "gone";
   if (/timeout|timed out|aborted/i.test(msg)) return "timeout";
   if (/형식 변경|추출 실패|Unexpected token|JSON/i.test(msg)) return "format";
