@@ -55,7 +55,7 @@ async function withTitles(items: MarketItem[], theme: TrendingTheme): Promise<Ma
       const r = await translateTexts(titles, from, to);
       if (!r) throw new Error(`trending-tr:${theme.key}`); // 실패는 캐시하지 않는다
       return r;
-    }, ["trending-tr", "v1", to, key], { revalidate: 86400 })().catch(() => null),
+    }, ["trending-tr", "v2", to, key], { revalidate: 86400 })().catch(() => null),
     SOURCE_TIMEOUT_MS, null);
   return out ? items.map((it, i) => (out[i] ? { ...it, titleTranslated: out[i] } : it)) : items;
 }

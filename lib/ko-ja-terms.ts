@@ -339,13 +339,60 @@ export const KO_JA_TERMS: Record<string, string> = {
   "듀얼마스터즈": "デュエルマスターズ",
   "바이스 슈발츠": "ヴァイスシュヴァルツ",
   "디지몬 카드": "デジモンカード",
+  // 2026-12-07 상품명 번역 점검(치이카와→千川, 미니소→ミニチュア, 배스볼→바스볼 오역)
+  "미니소": "MINISO",
+  "배스볼": "バスボール",
+  "바스볼": "バスボール",
+  "뮤": "ミュウ",
+};
+
+/** 상품 제목·설명 번역에만 쓰는 판매 문구(검색어에는 안 쓴다). gtx: 팝니다→ポップします, 낱개 판매→一枚販売 */
+export const KO_JA_TITLE_PHRASES: Record<string, string> = {
+  "팝니다": "売ります", "팔아요": "売ります", "판매합니다": "売ります",
+  "낱개 판매": "バラ売り", "낱개판매": "バラ売り", "일괄 판매": "まとめ売り", "일괄판매": "まとめ売り",
 };
 
 /** 검색어 통째일 때만 쓰는 말 — 다른 말 속에 끼거나(기타 굿즈·메이플스토리) 다른 뜻이 있는 말(강백호). 조각 치환에서 뺀다 */
 export const KO_JA_QUERY_ONLY: ReadonlySet<string> = new Set([
   "기타", "리바이", "커비", "드퀘", "플스", "벤투스", "키스미", "미뇽", "강백호", "이사기",
   "스니커즈", "운동화", "아크스타", "만화책", // 2026-11-04: 스니커즈 초콜릿·운동화 끈처럼 다른 말에 끼는 말
+  "뮤", // 뮤직·뮤지컬 — 제목에서는 앞뒤가 한글이 아닐 때만(koJaInline)
 ]);
+
+const INLINE = { ...Object.fromEntries(Object.entries(KO_JA_TERMS).filter(([k]) => !KO_JA_QUERY_ONLY.has(k))), ...KO_JA_TITLE_PHRASES };
+const INLINE_KEYS = Object.keys(INLINE).sort((a, b) => b.length - a.length);
+const HANGUL_END = /[가-힣0-9A-Za-z]$/;
+
+/**
+ * 한→일 번역 전에 사전 말을 일본어로 바꿔 넣는다(번역기는 섞인 일본어를 그대로 둔다). 공백·줄바꿈은 그대로.
+ * 예: 「치이카와 인형 팝니다」 → 「ちいかわ 인형 売ります」(그냥 번역하면 ちいかわ人形がポップします)
+ */
+export function koJaInline(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; ) {
+    let k = INLINE_KEYS.find((x) => text.startsWith(x, i));
+    // 「뮤」 한 글자는 따로 떨어진 낱말일 때만(포켓몬 뮤 O, 뮤직 X)
+    if (!k && text[i] === "뮤" && !HANGUL.test(text[i - 1] ?? "") && !HANGUL.test(text[i + 1] ?? "")) k = "뮤";
+    if (!k) { out += text[i++]; continue; }
+    const ja = k === "뮤" ? KO_JA_TERMS["뮤"] : INLINE[k];
+    out += (HANGUL_END.test(out) ? " " : "") + ja;
+    i += k.length;
+    if (HANGUL.test(text[i] ?? "")) out += " ";
+  }
+  return out;
+}
+
+// 한→일 번역 뒤 남는 알려진 오역 — 원문에 그 한국어가 있을 때만 고친다
+const JA_FIXES: [when: RegExp, bad: RegExp, good: string][] = [
+  [/치이카와|먼작귀/, /千川|チイカワ|遠い/g, "ちいかわ"],
+  [/팝니다/, /ポップします|ポップ/g, "売ります"],
+  [/(^|[^가-힣])뮤(?![가-힣])/, /ミュー(?!ジ)/g, "ミュウ"],
+];
+export function fixJaTranslation(ja: string, ko: string): string {
+  let out = ja;
+  for (const [when, bad, good] of JA_FIXES) if (when.test(ko)) out = out.replace(bad, good);
+  return out;
+}
 
 export type KoJaPiece = { ja: string } | { ko: string };
 const HANGUL = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;

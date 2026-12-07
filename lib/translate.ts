@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
-import { curatedJa, splitKoJaQuery } from "./ko-ja-terms";
+import { curatedJa, splitKoJaQuery, koJaInline, fixJaTranslation } from "./ko-ja-terms";
+import { fixKoTranslation } from "./goods-glossary";
 // 번역: 구글 무료 엔드포인트(clients5, dict-chrome-ex 클라이언트) 사용 — API 키 불필요.
 // 실패 시 null 반환으로 graceful (발송·등록은 항상 성공, 스펙 §9). 검색어는 MyMemory 2차 폴백.
 
@@ -38,11 +39,25 @@ async function googleTranslate(texts: string[], from: Lang, to: Lang): Promise<s
   }
 }
 
+// 상품 글 번역은 고유명사 사전을 거친다: 한→일은 사전 말을 일본어로 바꿔 넣고 번역(치이카와→千川 막기),
+// 일→한은 번역 뒤 알려진 오역을 고친다(ハチワレ→꿀벌). 일→한 보호·복원은 한 건씩이라 상세 제목(product-title)만 한다
+async function translateGoods(texts: string[], from: Lang, to: Lang): Promise<string[] | null> {
+  if (from === to) return texts;
+  if (from === "ja") return (await googleTranslate(texts, from, to))?.map((s, i) => fixKoTranslation(s, texts[i])) ?? null;
+  const out = await googleTranslate(texts.map(koJaInline), from, to);
+  if (!out) return null;
+  // 일본어가 대부분인 원문은 번역기가 한국어로 돌려보낸다(「ポケモン ミュウ 카드 売ります」→「포켓몬 뮤우 카드 팔아요」) — 그 줄만 원문 그대로 다시 번역하고 교정
+  const redo = out.map((s, i) => (HANGUL.test(s) && HANGUL.test(texts[i]) ? i : -1)).filter((i) => i >= 0);
+  const again = redo.length ? await googleTranslate(redo.map((i) => texts[i]), from, to) : null;
+  redo.forEach((i, k) => { if (again && !HANGUL.test(again[k])) out[i] = again[k]; });
+  return out.map((s, i) => fixJaTranslation(s, texts[i]));
+}
+
 export async function translateListing(input: {
   title: string; description: string; from: Lang;
 }): Promise<{ title: string; description: string } | null> {
   const to = input.from === "ko" ? "ja" : "ko";
-  const out = await googleTranslate([input.title, input.description], input.from, to);
+  const out = await translateGoods([input.title, input.description], input.from, to);
   return out ? { title: out[0], description: out[1] } : null;
 }
 
@@ -109,5 +124,5 @@ export const translateQueryToJa = (q: string) => translateQueryTo(q, "ja");
 // 외부 마켓 상품 제목 일괄 번역 (홈 인기 섹션). 실패 시 null — 호출부는 원문 유지
 export async function translateTexts(texts: string[], from: Lang, to: Lang): Promise<string[] | null> {
   if (texts.length === 0) return [];
-  return googleTranslate(texts, from, to);
+  return translateGoods(texts, from, to);
 }
