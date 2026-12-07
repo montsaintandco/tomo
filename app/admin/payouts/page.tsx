@@ -2,6 +2,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { PageHeader, Panel, Table, Pill, Kpi, FilterTabs, fmtDate, money } from "@/components/admin/ui";
 import PayoutActions from "@/components/admin/PayoutActions";
 import LedgerAdjustForm from "@/components/admin/LedgerAdjustForm";
+import FeePromoForm from "@/components/admin/FeePromoForm";
 import { rows, tableMissing } from "@/lib/safe";
 import { LEDGER_KIND_LABEL, PAYOUT_META, signed, type LedgerKind, type PayoutStatus } from "@/lib/payouts";
 import Link from "next/link";
@@ -26,11 +27,12 @@ export default async function AdminPayoutsPage(props: { searchParams: Promise<{ 
   if (s === "") q = q.eq("status", "requested");
   else if (s !== "all") q = q.eq("status", s);
 
-  const [payRes, liabRes, ledRes] = await Promise.all([
+  const [payRes, liabRes, ledRes, promoRes] = await Promise.all([
     q,
     supabase.rpc("admin_seller_liability"),
     supabase.from("seller_ledger").select("id, user_id, currency, amount, kind, memo, created_at, profiles!seller_ledger_user_id_fkey(nickname)")
       .order("created_at", { ascending: false }).limit(50),
+    supabase.from("fee_promo").select("enabled, starts_at, ends_at").maybeSingle(),   // 0064 수수료 0% 기간(표시 전용)
   ]);
   const missing = tableMissing(payRes.error) || tableMissing(liabRes.error);
   const payouts = rows(payRes as unknown as { data: Payout[] | null; error: typeof payRes.error });
@@ -59,6 +61,8 @@ export default async function AdminPayoutsPage(props: { searchParams: Promise<{ 
           return <Kpi key={c} label={`미지급 합계 ${c}`} value={money(bal + pen, c)} sub={`잔액 ${money(bal, c)} · 신청 중 ${money(pen, c)} · ${Number(l?.users ?? 0)}명`} />;
         })}
       </div>
+
+      <Panel className="mb-5" title="판매 수수료 0% 기간 (표시 전용)"><FeePromoForm initial={promoRes.data ?? null} /></Panel>
 
       <FilterTabs base="/admin/payouts" param="s" options={FILTERS} current={s} />
       <Panel className="mb-5" title="출금 신청" count={payouts.length}>

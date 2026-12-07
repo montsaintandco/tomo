@@ -9,6 +9,7 @@ import { LISTING_CATEGORIES, isListingCategory, listingCategoryName } from "@/li
 import { AUCTION_DURATIONS, AUCTION_RULES, amountOk, auctionEnabled, endsAt } from "@/lib/auction";
 import { formatPrice } from "@/lib/currency";
 import { SHIP_WEIGHT_CHOICES, SHIP_WEIGHT_MAX, bandFee } from "@/lib/fees";
+import { SELL_DRAFT_KEY, readDraft, saveDraft, clearDraft, blobToDataUrl, dataUrlToFile } from "@/lib/sell-draft";
 
 const METHODS = ["direct", "shipping", "both"] as const;
 const CONDITIONS = ["new", "like_new", "good", "fair", "poor"] as const;
@@ -41,8 +42,9 @@ export type SellPrefill = { title: string; description: string; price?: number }
 class SellError extends Error {}
 
 // initial이 있으면 수정 모드 (PATCH /api/listings/[id]) — 같은 폼, 같은 검증
-export default function SellForm({ lang, hint, initial, prefill, importMsg, currency = "KRW" }: {
-  lang: Lang; hint: string; initial?: SellInitial; prefill?: SellPrefill; importMsg?: string; currency?: "KRW" | "JPY";
+// guest = 비로그인 미리보기(2026-12-07): 입력은 다 되고, 「등록」 때 입력·사진을 lib/sell-draft 에 저장하고 로그인으로 보낸다. top = 위탁 탭·수수료 띠
+export default function SellForm({ lang, hint, initial, prefill, importMsg, currency = "KRW", guest = false, top }: {
+  lang: Lang; hint: string; initial?: SellInitial; prefill?: SellPrefill; importMsg?: string; currency?: "KRW" | "JPY"; guest?: boolean; top?: React.ReactNode;
 }) {
   const editing = !!initial;
   // 경매(U3): 등록 때만 고른다. 경매 상품 수정은 가격·거래 방법·제안·국제 거래 칸을 잠근다(서버 PATCH 도 같은 칸을 무시)
@@ -81,7 +83,28 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [draftNote, setDraftNote] = useState("");
   const router = useRouter();
+
+  // 로그인 전에 넣던 내용 되살리기(새 등록·가져오기·힌트 없을 때만)
+  useEffect(() => {
+    if (editing || prefill || hint) return;
+    type D = { title: string; description: string; price: string; category: string; tradeMethod: string; crossBorder: boolean; condition: string;
+      shippingPayer: string; shipDays: string; allowOffers: boolean; free: boolean; weightPick: string; weightOther: string; photos: string[]; photosLost?: boolean };
+    const d = readDraft<D>(SELL_DRAFT_KEY);
+    if (!d) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 입력 보존은 localStorage 라 브라우저에서만 읽힌다
+    setTitle(d.title ?? ""); setDescription(d.description ?? ""); setPrice(d.price ?? "");
+    if (isListingCategory(d.category)) setCategory(d.category);
+    setTradeMethod(pick(METHODS, d.tradeMethod, "both")); setCrossBorder(d.crossBorder !== false);
+    setCondition(pick(CONDITIONS, d.condition, "good")); setShippingPayer(pick(PAYERS, d.shippingPayer, "seller"));
+    setShipDays(pick(SHIP_DAYS, d.shipDays, "2_3")); setAllowOffers(d.allowOffers !== false); setFree(!!d.free);
+    setWeightPick(d.weightPick ?? ""); setWeightOther(d.weightOther ?? "");
+    Promise.all((d.photos ?? []).slice(0, MAX_PHOTOS).map((u, i) => dataUrlToFile(u, `photo-${i + 1}.jpg`)))
+      .then(setFiles, () => {});
+    setDraftNote(t(lang, d.photosLost ? "sell.draftNoPhotos" : "sell.draftRestored"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 한 번만
+  }, []);
 
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
@@ -107,7 +130,15 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
       if (auction && !amountOk(currency, startPrice, true)) throw new SellError(t(lang, "auction.sell.startBad", startHint(currency, lang)));
       if (needWeight && !weightOk) throw fail("sell.weightNeed");
       const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw fail("sell.errLogin");
+      if (!auth.user) {
+        if (editing) throw fail("sell.errLogin");
+        const photos = await Promise.all(files.slice(0, MAX_PHOTOS).map(async (f) => blobToDataUrl(await resizeImage(f))));
+        const d = { title, description, price, category, tradeMethod, crossBorder, condition, shippingPayer, shipDays, allowOffers, free, weightPick, weightOther };
+        const kept = saveDraft(SELL_DRAFT_KEY, { ...d, photos });
+        if (!kept && photos.length) saveDraft(SELL_DRAFT_KEY, { ...d, photos: [], photosLost: true });
+        router.push("/login?next=/sell");
+        return;
+      }
       const images: string[] = [];
       for (const f of files.slice(0, MAX_PHOTOS)) {
         const path = `${auth.user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`;
@@ -142,6 +173,7 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
         if (!ar.ok) throw new SellError(typeof aj.error === "string" ? aj.error : t(lang, "auction.err.generic"));
         created.id = null;
       }
+      if (!editing) clearDraft(SELL_DRAFT_KEY);
       router.push(`/listings/${json.id}`);
       if (editing) router.refresh();
     } catch (err) {
@@ -163,6 +195,9 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
     <main className="mx-auto max-w-md p-4 pb-8 standalone:pb-24 md:max-w-5xl md:px-6 md:pb-16 md:pt-8">
       <h1 className="text-[17px] font-extrabold leading-tight text-ink md:text-xl">{t(lang, editing ? "sell.editTitle" : "sell.title")}</h1>
       <p className="mb-4 mt-0.5 text-[12px] text-ink-soft">{t(lang, editing ? "sell.imagesKeep" : "sell.sub")}</p>
+      {top}
+      {guest && !editing && <p className="mb-4 rounded-card bg-tomo-navy/5 p-3 text-[12px] leading-relaxed text-ink">{t(lang, "sell.guestNote")}</p>}
+      {draftNote && <p role="status" className="mb-4 text-[12px] font-bold text-tomo-navy">{draftNote}</p>}
       {!editing && (
         <form method="get" action="/sell" className="mb-5 rounded-card bg-tomo-navy/5 p-3.5">
           <label htmlFor="sell-from" className="block text-[13px] font-bold text-ink">{t(lang, "sell.import")}</label>
@@ -358,7 +393,7 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
             </label>
           )}
           <button disabled={busy} className="btn bg-tomo-coral-deep py-3 text-sm text-white">
-            {busy ? t(lang, "sell.submitting") : t(lang, editing ? "sell.update" : auction ? "auction.sell.submit" : "sell.submit")}
+            {busy ? t(lang, "sell.submitting") : t(lang, editing ? "sell.update" : guest ? "sell.loginToSubmit" : auction ? "auction.sell.submit" : "sell.submit")}
           </button>
           {error && <p role="alert" className="text-sm text-tomo-rose">{error}</p>}
         </div>

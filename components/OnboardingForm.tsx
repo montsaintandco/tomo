@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { afterAuthPath } from "@/lib/sell-draft";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { REGIONS } from "@/lib/regions";
 import { t, type Lang } from "@/lib/i18n";
@@ -21,7 +22,7 @@ export default function OnboardingForm({ lang }: { lang: Lang }) {
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) return router.replace("/login");
       const { data: p } = await supabase.from("profiles").select("id").eq("id", data.user.id).maybeSingle();
-      if (p) router.replace("/");
+      if (p) router.replace(afterAuthPath());
     });
   }, [router]);
 
@@ -36,7 +37,7 @@ export default function OnboardingForm({ lang }: { lang: Lang }) {
     if (error) { setError(error.message); setBusy(false); return; }
     // UI 언어 쿠키를 프로필 언어에 맞춘다 — 첫 화면부터 한 언어로
     document.cookie = `tomo_lang=${language}; path=/; max-age=31536000; samesite=lax`;
-    router.push("/");
+    router.push(afterAuthPath());   // 로그인 전에 넣던 판매·위탁 입력이 있으면 그 화면으로
   }
 
   return (

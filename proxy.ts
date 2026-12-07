@@ -29,9 +29,10 @@ export async function isMissingDetail(
 export const isFlagOffPath = (path: string, env: Record<string, string | undefined> = { mb: process.env.NEXT_PUBLIC_MARKET_AUCTION, au: process.env.NEXT_PUBLIC_AUCTION }) =>
   (env.mb !== "1" && /^\/(bids|mypage\/bids)(\/|$)/.test(path)) || (env.au !== "1" && /^\/mypage\/auctions(\/|$)/.test(path));
 
-// 공개 브라우징: 홈·상세·검색·프로필은 누구나. 행동(판매·채팅·거래·대행·어드민)만 로그인.
+// 공개 브라우징: 홈·상세·검색·프로필은 누구나. 행동(채팅·거래·대행·어드민)만 로그인.
+// /sell 은 2026-12-07부터 공개(비로그인 미리보기) — 등록 버튼에서 로그인, 저장·업로드 API 가 스스로 인증한다.
 // /mypage·/cart·/order 는 페이지가 스스로 로그인으로 보낸다(getViewer → redirect).
-export const PROTECTED = ["/sell", "/chat", "/transactions", "/admin", "/proxy", "/onboarding"] as const;
+export const PROTECTED = ["/chat", "/transactions", "/admin", "/proxy", "/onboarding"] as const;
 export const isProtectedPath = (path: string) => PROTECTED.some((p) => path.startsWith(p));
 
 // 주소 이전(2026-12-03): 옛 주소(tomo.airship.click)·www 로 연 화면은 같은 경로의 SITE_URL 로 301.

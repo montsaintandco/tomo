@@ -5,15 +5,15 @@ import { hasAuthCookie, projectRef, cookieNames, hasOwnBottomBar, hideSupportLau
 // proxy.ts 범위를 줄일 때 보호 경로가 빠지지 않게 목록을 고정한다(05 T5 위험).
 describe("보호 경로", () => {
   it("목록이 그대로다", () => {
-    expect([...PROTECTED]).toEqual(["/sell", "/chat", "/transactions", "/admin", "/proxy", "/onboarding"]);
+    expect([...PROTECTED]).toEqual(["/chat", "/transactions", "/admin", "/proxy", "/onboarding"]);
   });
   it("하위 경로도 보호된다", () => {
-    for (const p of ["/sell", "/sell/new", "/chat", "/chat/abc", "/transactions/1", "/admin", "/admin/orders", "/proxy/x", "/onboarding"]) {
+    for (const p of ["/chat", "/chat/abc", "/transactions/1", "/admin", "/admin/orders", "/proxy/x", "/onboarding"]) {
       expect(isProtectedPath(p), p).toBe(true);
     }
   });
   it("공개 경로는 보호하지 않는다(페이지가 스스로 로그인으로 보내는 /mypage·/cart·/order 포함)", () => {
-    for (const p of ["/", "/global", "/listings/1", "/profile/1", "/help", "/login", "/mypage", "/cart", "/order", "/travel"]) {
+    for (const p of ["/", "/global", "/listings/1", "/profile/1", "/help", "/login", "/mypage", "/cart", "/order", "/travel", "/sell"]) {
       expect(isProtectedPath(p), p).toBe(false);
     }
   });
