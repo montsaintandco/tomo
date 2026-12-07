@@ -160,3 +160,13 @@ export const PROXY_META: Record<string, { label: string; tone: Tone; action?: bo
 export const ORDER_META: Record<string, { label: string; tone: Tone }> = {
   pending_payment: { label: "결제 대기", tone: "gray" }, paid: { label: "결제 완료", tone: "green" }, cancelled: { label: "취소", tone: "gray" },
 };
+
+/** 일본 마켓 대행 구매 경고 띠(0066, Ren 12/07 임시). 운영자 계정 직접 구매 금지 — 에어쉽 결정 대기함 카드 보고 쇼핑월드·재팬비즈로 산다. 버튼·흐름은 그대로 */
+export function JpBuyWarning() {
+  return (
+    <p role="alert" data-jp-buy-warning className="mb-3 rounded-md border-2 border-tomo-coral-deep p-2.5 text-[13px] font-bold text-tomo-coral-deep">
+      일본 마켓(메루카리·야후) 주문은 운영자 계정으로 직접 구매하지 마세요 — 에어쉽 결정 대기함 카드를 확인하고 쇼핑월드·재팬비즈로 구매합니다. 구매 후 여기서 「구매 진행」으로 바꾸면 카드가 닫혀요.
+      {" "}<a href="https://airship.click/admin/decisions?t=open" target="_blank" rel="noreferrer" className="underline">결정 대기함 ↗</a>
+    </p>
+  );
+}

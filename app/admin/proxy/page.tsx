@@ -1,5 +1,5 @@
 import { createServerSupabase } from "@/lib/supabase/server";
-import { PageHeader, Panel, Table, Pill, FilterTabs, Thumb, PROXY_META, fmtDate, money } from "@/components/admin/ui";
+import { PageHeader, Panel, Table, Pill, FilterTabs, Thumb, PROXY_META, fmtDate, money, JpBuyWarning } from "@/components/admin/ui";
 import { SOURCE_LABEL, type MarketSource } from "@/lib/market/types";
 import QuoteForm from "@/components/QuoteForm";
 import ProxyActions from "@/components/ProxyActions";
@@ -53,6 +53,7 @@ export default async function AdminProxyPage(props: { searchParams: Promise<{ f?
     <>
       <AutoRefresh />
       <PageHeader title="대행 요청" sub="접수순. 견적 → 고객 승인 → 결제 확인 → 현지 구매 → 센터 입고 → 국제 발송 → 배송" />
+      <JpBuyWarning />
       <FilterTabs base="/admin/proxy" param="f" options={FILTERS} current={f} />
       <Panel>
         <Table head={["상품", "신청자", "요청", "원가", "견적", "상태", "접수", ""]} empty="해당하는 요청이 없어요">
