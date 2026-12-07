@@ -16,6 +16,21 @@ export const company = {
   hosting: "Amazon Web Services Japan G.K.",
 };
 
+// 일본어 화면 표기 — 몽상앤코일 때만(에어쉽 src/lib/brand.ts COMPANY_DETAIL_DEFAULT.ja 와 같은 읽기). 다른 회사 값이 들어오면 원문 그대로
+const MONGSANG_JA = company.bizNo === "762-25-00775" ? {
+  name: `${company.name}（モンサンエンコ）`,
+  ceo: `${company.ceo}（チョン・フェスン）`,
+  address: company.address?.includes("염화로45번길 17") ? "大韓民国 全南光州統合特別市 西区 ヨムファロ45番ギル 17, 108棟 505号（ファジョンドン, ラインドンサンアパート）" : company.address,
+  mailOrderNo: company.mailOrderNo?.replace(/^제/, "第").replace(/호$/, "号").replace("광주서구", "光州西区") ?? null,
+} : {};
+const HOURS_JA: Record<string, string> = { "평일 10:00–18:00, 주말·공휴일 휴무": "平日 10:00–18:00（土日祝休み）" };
+
+/** 화면 언어에 맞는 사업자 표기 — 일본어 화면에 한국어 주소·운영시간이 그대로 뜨던 것(2026-12-07) */
+export function companyFor(lang: "ko" | "ja"): typeof company {
+  if (lang !== "ja") return company;
+  return { ...company, ...MONGSANG_JA, hours: company.hours ? (HOURS_JA[company.hours] ?? company.hours) : null };
+}
+
 // Organization JSON-LD 출력 조건 — 전화는 선택(contactPoint에 있으면 포함). 심사용 전화 표기는 푸터 "준비 중"이 따로 알린다
 export const companyComplete = !!(company.name && company.ceo && company.bizNo && company.address && company.email);
 
@@ -27,6 +42,7 @@ export const bizLookupUrl = company.bizNo
 // 약관·정책 문구의 {company}·{phone} 등을 사업자 정보로 채운다. 비어 있으면 「준비 중」 — LegalDoc 화면과 AI 상담이 같이 쓴다
 export function fillCompany(s: string, lang: "ko" | "ja"): string {
   const na = lang === "ja" ? "準備中" : "준비 중";
+  const company = companyFor(lang);
   return s
     .replaceAll("{company}", company.name ?? (lang === "ja" ? "TOMO運営会社" : "TOMO 운영사"))
     .replaceAll("{ceo}", company.ceo ?? na).replaceAll("{address}", company.address ?? na)

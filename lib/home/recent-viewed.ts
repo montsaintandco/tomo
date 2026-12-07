@@ -3,7 +3,8 @@
 export const RECENT_VIEWED_KEY = "tomo-recent-viewed";
 const MAX = 12;
 
-export type RecentItem = { href: string; title: string; thumb: string; price: number; currency: "KRW" | "JPY" };
+// titles: 화면 언어별 제목 — 한국어 화면에서 본 상품을 일본어 화면에서 열면 한국어 제목이 남던 것(2026-12-07). 그 언어로 본 적이 없으면 title
+export type RecentItem = { href: string; title: string; thumb: string; price: number; currency: "KRW" | "JPY"; titles?: Partial<Record<"ko" | "ja", string>> };
 
 const isItem = (v: unknown): v is RecentItem => {
   const o = v as RecentItem;
@@ -21,9 +22,12 @@ export function getRecentViewed(): RecentItem[] {
 }
 
 /** 맨 앞에 넣고 같은 주소는 지운다 */
-export function addRecentViewed(item: RecentItem): RecentItem[] {
+export function addRecentViewed(item: RecentItem, lang?: "ko" | "ja"): RecentItem[] {
   if (!isItem(item)) return getRecentViewed();
-  const list = [{ ...item, title: item.title.slice(0, 120) }, ...getRecentViewed().filter((r) => r.href !== item.href)].slice(0, MAX);
+  const prev = getRecentViewed();
+  const title = item.title.slice(0, 120);
+  const titles = { ...prev.find((r) => r.href === item.href)?.titles, ...(lang ? { [lang]: title } : {}) };
+  const list = [{ ...item, title, titles }, ...prev.filter((r) => r.href !== item.href)].slice(0, MAX);
   try { localStorage.setItem(RECENT_VIEWED_KEY, JSON.stringify(list)); } catch { /* 편의 기능 — 실패해도 그대로 */ }
   return list;
 }

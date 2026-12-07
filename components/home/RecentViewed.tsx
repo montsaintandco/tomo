@@ -23,12 +23,12 @@ export default function RecentViewed({ lang, rate, viewerCurrency }: { lang: Lan
       <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:px-0">
         {list.map((it) => (
           <li key={it.href} className="w-[112px] shrink-0">
-            <Link href={it.href} className="press flex flex-col" title={it.title}>
+            <Link href={it.href} className="press flex flex-col" title={it.titles?.[lang] ?? it.title}>
               <span className="block aspect-square overflow-hidden rounded-thumb bg-tomo-navy/5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={it.thumb} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               </span>
-              <span className="mt-1.5 line-clamp-1 text-[12px] leading-snug text-ink">{it.title}</span>
+              <span className="mt-1.5 line-clamp-1 text-[12px] leading-snug text-ink">{it.titles?.[lang] ?? it.title}</span>
               <Price amount={it.price} currency={it.currency} viewerCurrency={viewerCurrency} rate={rate} lang={lang} />
             </Link>
           </li>

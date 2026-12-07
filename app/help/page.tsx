@@ -3,7 +3,7 @@ import { jsonLd } from "@/lib/json-ld";
 import { pageMeta } from "@/lib/seo";
 import SupportBot from "@/components/SupportBot";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { company } from "@/lib/company";
+import { companyFor } from "@/lib/company";
 import { t } from "@/lib/i18n";
 import { HELP_C as C } from "@/lib/help-faq";
 import { aiEnabled } from "@/lib/support-ai.server";
@@ -16,6 +16,7 @@ export async function generateMetadata() {
 
 export default async function HelpPage() {
   const lang = await getRequestLang();
+  const company = companyFor(lang);
   const { data: auth } = await (await createServerSupabase()).auth.getUser();
   const loggedIn = !!auth.user;
   const c = C[lang];

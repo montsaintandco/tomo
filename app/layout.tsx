@@ -12,7 +12,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import SupportLauncher from "@/components/SupportLauncher";
 import { aiEnabled } from "@/lib/support-ai.server";
-import { company, bizLookupUrl, companyComplete } from "@/lib/company";
+import { company, companyFor, bizLookupUrl, companyComplete } from "@/lib/company";
 import { SITE_URL } from "@/lib/site";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -51,6 +51,7 @@ export const viewport: Viewport = { themeColor: "#FFFFFF", viewportFit: "cover" 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // 뷰어 언어가 문서 언어다 — 스크린리더 발음·폰트 셰이핑·번역 방향의 기준
   const lang = await getRequestLang();
+  const fc = companyFor(lang); // 푸터 사업자 표기 — 일본어 화면은 읽기·일본어 주소
   // 홈 히어로·캐러셀 썸네일은 외부 마켓 CDN — 모바일 LCP를 끄는 첫 이미지의 DNS·TLS를 HTML 단계에서 미리 연다
   preconnect("https://static.mercdn.net");
   preconnect("https://auc-pctr.c.yimg.jp");
@@ -79,7 +80,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <SiteHeader lang={lang} loggedIn={loggedIn} />
         <InAppNotice lang={lang} />
         <div id="main">{children}</div>
-        <SiteFooter lang={lang} company={{ name: company.name, ceo: company.ceo, bizNo: company.bizNo, mailOrderNo: company.mailOrderNo, address: company.address, phone: company.phone, email: company.email, hours: company.hours, hosting: company.hosting, bizLookupUrl }} />
+        <SiteFooter lang={lang} company={{ name: fc.name, ceo: fc.ceo, bizNo: fc.bizNo, mailOrderNo: fc.mailOrderNo, address: fc.address, phone: fc.phone, email: fc.email, hours: fc.hours, hosting: fc.hosting, bizLookupUrl }} />
         <BottomNav lang={lang} loggedIn={loggedIn} />
         <SupportLauncher lang={lang} loggedIn={loggedIn} ai={aiEnabled()} />
         {/* 조직 구조화 데이터 — 사업자 정보가 채워졌을 때만 (날조 금지) */}
