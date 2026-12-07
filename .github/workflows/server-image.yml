@@ -33,7 +33,7 @@ jobs:
       NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
       NEXT_PUBLIC_AUCTION: ${{ vars.NEXT_PUBLIC_AUCTION }} # 자체 상품 경매(docs/aaa/14). 끄려면 변수를 지우고 재빌드
       NEXT_PUBLIC_MARKET_AUCTION: ${{ vars.NEXT_PUBLIC_MARKET_AUCTION }} # 해외 마켓 경매 입찰 대행(docs/aaa/15). M6 리허설 전에는 변수를 넣지 않는다(꺼짐)
-      NEXT_PUBLIC_EMAIL_SIGNUP: ${{ vars.NEXT_PUBLIC_EMAIL_SIGNUP }} # 이메일 가입 화면. 메일 서버 붙인 뒤 1 + DB 훅 해제(migrations 0060). 비우면 구글 가입만
+      NEXT_PUBLIC_EMAIL_SIGNUP: ${{ vars.NEXT_PUBLIC_EMAIL_SIGNUP }} # 이메일 가입 화면. 비우면 켜짐(2026-12-07~, 0063). 0 이면 숨김(다시 막을 때 DB 훅도 0060 으로)
       NEXT_PUBLIC_COMPANY_NAME: ${{ vars.NEXT_PUBLIC_COMPANY_NAME }}
       NEXT_PUBLIC_COMPANY_CEO: ${{ vars.NEXT_PUBLIC_COMPANY_CEO }}
       NEXT_PUBLIC_COMPANY_BIZ_NO: ${{ vars.NEXT_PUBLIC_COMPANY_BIZ_NO }}

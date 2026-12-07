@@ -477,3 +477,12 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
 남은 위험: 출구 IP 가 에어쉽과 같아 한쪽 훑기가 양쪽 플리마를 막는다. AI 크롤러(GPTBot·ClaudeBot)가 시간당 8,000건 상세를 받아 간다(마켓은 안 부르지만 서버 부하). 분당 상한은 컨테이너 하나 기준이라 여러 개로 늘리면 배수가 된다.
 되돌리기: 7db7510 revert. Cloudflare 규칙 3 표현식에서 `8560`·`or ip.src in {205.169.39.0/24}` 삭제.
 확인(배포 7db7510, /api/health version 일치·embeds ok, db-tests 초록): 상세 m76219893963 정상 본문, 삭제 상품 m20659356486 은 캐시 본문 + `market gone mercari: Mercari API 403 (InvisibleItemException)` 조용한 기록 1건, GoogleOther UA 로 연 메루카리 상세는 마켓 호출 없이 「불러오지 못했어요」. 건강 점검 수동 1회(cron_runs 22348, 06:2x UTC): 메루카리·Shops·당근·중고나라·야후옥션 정상, **플리마 상세만 429 차단 계속**(검색은 정상) — 이 점검이 market_health 알림 1건을 보냈다.
+
+## 2026-12-07 이메일 가입 재개 · LINE 로그인 준비 · 비로그인 장바구니 (Ren 「토모 전부 ㄱ」 0단계 3·4번)
+- 이메일 가입: 0060(전면 차단) 이유였던 「메일 서버 없음」이 해소됨(Resend SMTP no-reply@airship.click, 시간당 5통). 12/02 봇 3계정 뒤로 새 가입 0.
+  - 0063: 에어쉽과 같은 두 겹 — 지역 제한 `hook_signup_geo`(CN·HK·클라우드 ASN 40개, 자료 `signup_geo_nets`, 거부 기록 `signup_geo_blocks`) + 일회용 메일 `hook_block_disposable_email`(`auth_blocked_email_domains` 10,520개) → 묶음 `hook_before_user_created`. 이메일 가입만 본다. fail-open.
+  - 자료 갱신 `/api/cron/signup-geo`(lib/signup-geo.ts, 에어쉽 이식) — pg_cron `tomo_signup_geo` 매주 월 04:20 KST, x-cron-secret = Vault tomo_cron_secret.
+  - Auth 설정(Management API): hook_before_user_created_uri → hook_before_user_created, mailer_autoconfirm=false(이메일 확인 켬). 되돌리기는 0063 머리말.
+  - 화면: `NEXT_PUBLIC_EMAIL_SIGNUP` 기본 켜짐(`0` 이면 숨김). 훅 거부 문구 auth.errRegion·auth.errDisposable.
+- LINE 로그인: Supabase 내장 목록에 LINE 없음 → 사용자 지정 OIDC 공급자 `custom:line`(issuer https://access.line.me, ES256, PKCE). 로그인 페이지가 `/auth/v1/authorize?provider=custom:line` 응답(302=켜짐, 400=없음)을 5분 캐시로 보고 버튼을 보인다. 키는 Ren 이 대시보드에 넣는다(채널 생성 전엔 버튼 숨김).
+- 비로그인 장바구니: 쿠키 `tomo_cart`(lib/guest-cart.ts, [external_items.id, variant_id] 최대 30줄). /api/cart 가 비로그인도 같은 스냅샷 확인(경매·옵션·품절) 뒤 쿠키에 적는다(IP 분당 20). /cart 는 비로그인도 열리고 금액은 기존 proxyOrderTotal 그대로, 버튼은 「로그인하고 주문하기」(/login?next=/cart). 로그인하면 HeaderCounts 가 /api/cart/merge 로 cart_items 에 옮기고 쿠키를 지운다(온보딩 전이면 다음에 다시). 주문·결제(create_proxy_order·/api/order)는 안 바꿨다.

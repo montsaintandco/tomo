@@ -5,6 +5,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { cookieNames, hasAuthCookie } from "./session";
+import { readGuestCartCookie } from "@/lib/guest-cart";
 
 export type Me = { loggedIn: boolean; unread: number; cart: number; notif: number };
 
@@ -24,10 +25,16 @@ async function sync() {
   const has = hasAuthCookie(cookieNames(document.cookie));
   const changed = has !== lastCookie;
   lastCookie = has;
-  if (!has) { if (changed || me?.loggedIn) set(GUEST); return; }
-  if (inflight || (!changed && Date.now() - fetchedAt < STALE_MS)) return;
+  // 비로그인 장바구니(쿠키 tomo_cart) — 배지는 쿠키 줄 수. 로그인하면 서버 장바구니로 옮긴 뒤 숫자를 다시 받는다
+  const guestLines = readGuestCartCookie(document.cookie).length;
+  if (!has) { if (changed || me?.loggedIn || (me?.cart ?? 0) !== guestLines) set({ ...GUEST, cart: guestLines }); return; }
+  if (inflight || (!changed && !guestLines && Date.now() - fetchedAt < STALE_MS)) return;
   inflight = true;
   try {
+    if (guestLines) {
+      const m = await fetch("/api/cart/merge", { method: "POST" }).catch(() => null);
+      if (m?.ok) window.dispatchEvent(new CustomEvent("tomo:cart-merged"));
+    }
     const r = await fetch("/api/me/summary", { cache: "no-store" });
     if (r.ok) { set({ ...GUEST, ...(await r.json()) }); fetchedAt = Date.now(); }
     // 실패(503 등)면 지금 화면을 그대로 둔다 — 로그인한 사람을 게스트로 뒤집지 않는다

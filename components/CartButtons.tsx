@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { t, type Lang } from "@/lib/i18n";
@@ -13,6 +13,7 @@ export default function CartButtons({ lang = "ko", needsOption = false, ...item 
   const [error, setError] = useState("");
   const [variantId, setVariantId] = useState("");
   const router = useRouter();
+  const guestRef = useRef(false);
   useEffect(() => {
     if (!needsOption) return;
     const on = (e: Event) => { setVariantId(String((e as CustomEvent).detail ?? "")); setState("idle"); setError(""); };
@@ -27,11 +28,18 @@ export default function CartButtons({ lang = "ko", needsOption = false, ...item 
     const json = await res.json().catch(() => ({}));
     if (!res.ok) { setError(json.error || t(lang, "cart.addFail")); return null; }
     window.dispatchEvent(new CustomEvent("tomo:cart", { detail: json.count })); // GNB 배지 즉시 갱신
+    guestRef.current = json.guest === true; // 비로그인 담기(쿠키) — 바로 구매는 주문서 대신 로그인으로
     return (json.lineId ?? json.itemId) as string; // 줄 번호(0062) — 주문서가 줄 단위로 받는다
   }
 
   async function onAdd() { setState("adding"); const id = await add(); setState(id ? "added" : "idle"); }
-  async function onBuy() { setState("adding"); const id = await add(); if (id) router.push(`/order?items=${id}`); else setState("idle"); }
+  async function onBuy() {
+    setState("adding");
+    const id = await add();
+    if (!id) return setState("idle");
+    // 비로그인: 담은 뒤 로그인 → /cart 에서 서버 장바구니로 합쳐진 뒤 주문(줄 번호가 로그인 뒤 새로 생긴다)
+    router.push(guestRef.current ? "/login?next=/cart" : `/order?items=${id}`);
+  }
 
   return (
     <div className="flex-1">

@@ -10,11 +10,13 @@ import type { MarketSource } from "@/lib/market/types";
 import OrderSummary from "@/components/OrderSummary";
 import { TomoSymbol } from "@/components/Brand";
 import OptionTag from "@/components/OptionTag";
+import { readGuestCartCookie, writeGuestCartCookie, guestLineId } from "@/lib/guest-cart";
 
 // id = 장바구니 줄 번호(cart_items.id, 0062). option = 고른 옵션 원문(메루카리 Shops)
 export type CartRow = { id: string; sourceId: string; title: string; source: MarketSource; price: number; currency: Currency; image: string | null; stale: boolean; option?: string };
 
-export default function CartList({ lang, rows, viewerCurrency, rate }: { lang: Lang; rows: CartRow[]; viewerCurrency: Currency; rate: number }) {
+// guest: 비로그인 장바구니(쿠키 tomo_cart, 줄 번호 = itemId~variantId). 삭제는 쿠키를 고치고, 주문 버튼은 로그인으로 보낸다(로그인 뒤 /cart 에서 서버 장바구니로 합쳐진다)
+export default function CartList({ lang, rows, viewerCurrency, rate, guest = false }: { lang: Lang; rows: CartRow[]; viewerCurrency: Currency; rate: number; guest?: boolean }) {
   const selectable = rows.filter((r) => !r.stale);
   const [checked, setChecked] = useState<Set<string>>(() => new Set(selectable.map((r) => r.id)));
   const [busy, setBusy] = useState(false);
@@ -26,6 +28,13 @@ export default function CartList({ lang, rows, viewerCurrency, rate }: { lang: L
 
   async function remove(ids: string[]) {
     setBusy(true);
+    if (guest) {
+      const left = readGuestCartCookie(document.cookie).filter(([i, v]) => !ids.includes(guestLineId(i, v)));
+      writeGuestCartCookie(left);
+      window.dispatchEvent(new CustomEvent("tomo:cart", { detail: left.length }));
+      setBusy(false); router.refresh();
+      return;
+    }
     const supabase = createBrowserSupabase();
     await supabase.from("cart_items").delete().in("id", ids);
     const { count } = await supabase.from("cart_items").select("*", { count: "exact", head: true });
@@ -75,7 +84,9 @@ export default function CartList({ lang, rows, viewerCurrency, rate }: { lang: L
       {/* 주문 개요: 모바일 하단 고정, md+ 우측 sticky */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-tomo-navy/5 bg-white p-3 standalone:bottom-16 md:static md:border-0 md:bg-transparent md:p-0 md:sticky md:top-24">
         <OrderSummary lang={lang} totals={totals}
-          cta={{ label: t(lang, "order.checkout"), href: `/order?items=${picked.map((r) => r.id).join(",")}`, disabled: picked.length === 0 }} />
+          cta={guest
+            ? { label: t(lang, "cart.loginToOrder"), href: "/login?next=/cart", disabled: picked.length === 0 }
+            : { label: t(lang, "order.checkout"), href: `/order?items=${picked.map((r) => r.id).join(",")}`, disabled: picked.length === 0 }} />
       </div>
     </div>
   );

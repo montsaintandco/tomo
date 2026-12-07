@@ -19,6 +19,7 @@ import { INSPECT_I18N } from "./i18n-port/inspect";
 import { AUCTION_I18N } from "./i18n-port/auction";
 import { MARKET_BID_I18N } from "./i18n-port/market-bid";
 import { CENTERS_I18N } from "./i18n-port/centers";
+import { GUEST_AUTH_I18N } from "./i18n-port/guest-auth";
 
 export type Lang = "ko" | "ja";
 
@@ -42,6 +43,7 @@ const D = {
   ...AUCTION_I18N,
   ...MARKET_BID_I18N,
   ...CENTERS_I18N,
+  ...GUEST_AUTH_I18N,
   "nav.home": ["홈", "ホーム"],
   "nav.global": ["해외직구", "海外購入"],
   "nav.sell": ["판매", "出品"],

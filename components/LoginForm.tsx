@@ -7,10 +7,14 @@ import { t, type Lang } from "@/lib/i18n";
 import Link from "next/link";
 
 type Mode = "signin" | "signup";
-// 이메일 가입 스위치. 메일 서버(SMTP) 붙이면 GitHub Actions 변수 NEXT_PUBLIC_EMAIL_SIGNUP=1 + DB 훅 해제(supabase/migrations 0060 하단). 로그인은 항상 열림
-const emailSignup = process.env.NEXT_PUBLIC_EMAIL_SIGNUP === "1";
+// 이메일 가입 스위치 — 2026-12-07 다시 열림(기본 켬, Resend SMTP·이메일 확인 켬·가입 훅 0063 지역 제한+일회용 메일 차단).
+// 다시 막을 때는 GitHub Actions 변수 NEXT_PUBLIC_EMAIL_SIGNUP=0 + 훅을 0060 hook_block_email_signup 으로. 로그인은 항상 열림
+const emailSignup = process.env.NEXT_PUBLIC_EMAIL_SIGNUP !== "0";
+// LINE 로그인 = Supabase 사용자 지정 OIDC 공급자(내장 목록에 LINE 없음). 켜졌는지는 로그인 페이지(서버)가 확인해 line 으로 넘긴다
+const LINE = "custom:line";
+type OAuthName = "google" | "kakao" | typeof LINE;
 
-export default function LoginForm({ lang }: { lang: Lang }) {
+export default function LoginForm({ lang, line = false }: { lang: Lang; line?: boolean }) {
   const sp = useSearchParams();
   // ?mode=signup 이면 가입 탭으로 연다. ?error=oauth 는 콜백 실패(app/auth/callback)
   const [mode, setMode] = useState<Mode>(sp.get("mode") === "signup" ? "signup" : "signin");
@@ -25,25 +29,27 @@ export default function LoginForm({ lang }: { lang: Lang }) {
   const dest = next && /^\/(?![\/\\])/.test(next) ? next : "/onboarding";
 
   // 구글·카카오 OAuth — 콜백에서 세션 교환 후 dest로 (신규 유저는 온보딩이 받는다)
-  async function oauthLogin(provider: "google" | "kakao") {
+  async function oauthLogin(provider: OAuthName) {
     setError(""); setBusy(true);
     const supabase = createBrowserSupabase();
+    const fail = provider === "kakao" ? "auth.kakaoFail" : provider === LINE ? "auth.lineFail" : "auth.googleFail";
+    const pending = provider === "kakao" ? "auth.kakaoPending" : provider === LINE ? "auth.linePending" : "auth.googlePending";
     const { data, error } = await supabase.auth.signInWithOAuth({
-      provider,
+      provider: provider as "google", // 타입에 custom: 이 없다 — 값은 그대로 authorize?provider= 로 간다
       options: {
         redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(dest)}`,
         skipBrowserRedirect: true,
       },
     });
     if (error || !data?.url) {
-      setError(t(lang, provider === "kakao" ? "auth.kakaoFail" : "auth.googleFail"));
+      setError(t(lang, fail));
       setBusy(false);
       return;
     }
     // 프로바이더 미설정이면 400 JSON 페이지로 떨어지므로 먼저 확인 (설정돼 있으면 redirect라 status 0)
     const probe = await fetch(data.url, { redirect: "manual" }).catch(() => null);
     if (probe?.status === 400) {
-      setError(t(lang, provider === "kakao" ? "auth.kakaoPending" : "auth.googlePending"));
+      setError(t(lang, pending));
       setBusy(false);
       return;
     }
@@ -75,6 +81,9 @@ export default function LoginForm({ lang }: { lang: Lang }) {
           return router.push("/onboarding");
         }
         if (/already registered|already exists|user already/i.test(error.message)) return setError(t(lang, "auth.errExists"));
+        // 가입 훅(0063) 거절 — 메시지 앞머리로 구분
+        if (/signup_region_blocked/.test(error.message)) return setError(t(lang, "auth.errRegion"));
+        if (/signup_email_domain_blocked/.test(error.message)) return setError(t(lang, "auth.errDisposable"));
         if (/rate limit/i.test(error.message)) return setError(t(lang, "auth.errRate"));
         setError(t(lang, "auth.errGeneric"));
       }
@@ -119,6 +128,16 @@ export default function LoginForm({ lang }: { lang: Lang }) {
         </svg>
         {t(lang, "auth.google")}
       </button>
+      {/* LINE 로그인 버튼 가이드: #06C755 바탕, 흰 글자·흰 말풍선 로고. 키가 들어가기 전엔 숨김. 일본어는 맨 위(뒤집힌 순서) */}
+      {line && (
+        <button type="button" onClick={() => oauthLogin(LINE)} disabled={busy} data-line-login
+          className="btn flex items-center justify-center gap-2.5 bg-[#06C755] py-3 text-sm text-white shadow-soft">
+          <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
+            <path fill="#fff" d="M12 2.5C6.48 2.5 2 6.13 2 10.6c0 4 3.55 7.36 8.35 8 .33.07.77.22.88.5.1.25.07.65.03.9l-.14.86c-.04.25-.2 1 .88.54 1.08-.45 5.82-3.43 7.94-5.87C21.4 13.92 22 12.33 22 10.6 22 6.13 17.52 2.5 12 2.5z" />
+          </svg>
+          {t(lang, "auth.line")}
+        </button>
+      )}
       </div>
       <p className="text-center text-[11px] text-ink-soft">{t(lang, "auth.or")}</p>
       <div className="flex gap-1.5" role="tablist" aria-label={t(lang, "auth.modeAria")}>

@@ -393,7 +393,8 @@ export default async function ExternalItemPage(props: {
                 <p className="tnum text-[15px] font-extrabold leading-tight text-ink">{formatPrice(totals.total, totals.currency, lang)}</p>
               </div>
               <div className="min-w-0 flex-1">
-                {viewer.guest ? (
+                {/* 비로그인도 담기·바로 구매 버튼을 본다(쿠키 장바구니, 주문 직전 로그인). 경매 대행 신청만 로그인 먼저 */}
+                {viewer.guest && item.auction ? (
                   <Link href={`/login?next=${path}`}
                     className="btn block bg-tomo-coral-deep py-3 text-center text-sm text-white">
                     {t(lang, "ext.loginCta")}
