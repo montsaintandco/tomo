@@ -13,7 +13,7 @@ async function lineEnabled(): Promise<boolean> {
   try {
     const r = await fetch(`${base}/auth/v1/authorize?provider=${encodeURIComponent(LINE_PROVIDER)}`, {
       redirect: "manual", headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "" },
-      next: { revalidate: 300 }, signal: AbortSignal.timeout(3000),
+      cache: "no-store", signal: AbortSignal.timeout(3000),
     });
     return r.status >= 300 && r.status < 400;
   } catch { return false; }

@@ -21,7 +21,8 @@ export default function LoginForm({ lang, line = false }: { lang: Lang; line?: b
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
-  const [error, setError] = useState(sp.get("error") === "oauth" ? t(lang, "auth.errOauth") : "");
+  // ?error=confirm 은 메일 확인 링크 실패(app/auth/confirm — 만료·이미 사용)
+  const [error, setError] = useState(sp.get("error") === "oauth" ? t(lang, "auth.errOauth") : sp.get("error") === "confirm" ? t(lang, "auth.errConfirmLink") : "");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const next = sp.get("next");

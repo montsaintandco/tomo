@@ -486,3 +486,5 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
   - 화면: `NEXT_PUBLIC_EMAIL_SIGNUP` 기본 켜짐(`0` 이면 숨김). 훅 거부 문구 auth.errRegion·auth.errDisposable.
 - LINE 로그인: Supabase 내장 목록에 LINE 없음 → 사용자 지정 OIDC 공급자 `custom:line`(issuer https://access.line.me, ES256, PKCE). 로그인 페이지가 `/auth/v1/authorize?provider=custom:line` 응답(302=켜짐, 400=없음)을 5분 캐시로 보고 버튼을 보인다. 키는 Ren 이 대시보드에 넣는다(채널 생성 전엔 버튼 숨김).
 - 비로그인 장바구니: 쿠키 `tomo_cart`(lib/guest-cart.ts, [external_items.id, variant_id] 최대 30줄). /api/cart 가 비로그인도 같은 스냅샷 확인(경매·옵션·품절) 뒤 쿠키에 적는다(IP 분당 20). /cart 는 비로그인도 열리고 금액은 기존 proxyOrderTotal 그대로, 버튼은 「로그인하고 주문하기」(/login?next=/cart). 로그인하면 HeaderCounts 가 /api/cart/merge 로 cart_items 에 옮기고 쿠키를 지운다(온보딩 전이면 다음에 다시). 주문·결제(create_proxy_order·/api/order)는 안 바꿨다.
+- 이메일 확인 링크: /auth/callback(PKCE 코드 교환)은 flow_state 가 5분 뒤 만료돼 늦게 누르면 422(운영 실측) → 가입 확인 메일 템플릿을 `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/onboarding` 로 바꾸고 app/auth/confirm(verifyOtp) 추가. 실패면 /login?error=confirm.
+- LINE 켜짐 확인은 서버 메모리 5분 캐시(fetch 캐시가 이 동적 페이지에서 안 먹어 화면마다 authorize 를 불렀다).
