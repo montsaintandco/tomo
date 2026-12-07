@@ -202,7 +202,8 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
 
       {showGuide && <CenterShipGuide addr={centerAddr} center={tx.center === "NARITA" ? "NARITA" : "SEOUL"} centerRef={centerRef} code={orderLabel(tx.code, tx.id)} lang={lang} />}
       {role === "buyer" && tx.status === "pending_payment" && <div className="mb-2"><PayTxButton txId={tx.id} lang={lang} /></div>}
-      <TxActions txId={tx.id} status={tx.status} isCrossBorder={tx.is_cross_border} meetup={tx.meetup} role={role} lang={lang} />
+      <TxActions txId={tx.id} status={tx.status} isCrossBorder={tx.is_cross_border} meetup={tx.meetup} role={role} lang={lang}
+            addrPending={showGuide && (!centerAddr || (tx.center === "NARITA" && !centerRef))} />
 
       {tx.status === "completed" && isParty && (
         <div className="mt-4">
