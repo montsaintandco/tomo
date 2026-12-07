@@ -10,7 +10,9 @@ export const OPS_EVENT_TYPES = ["order.paid", "order.cancel_requested", "dispute
   "auction.ended", "auction.unpaid", "auction.cancelled", "auction.flagged",   // auction.* = 0048
   "bid.requested", "bid.hold", "bid.won", "bid.missed", "bid.capture_failed", "bid.auth_expiring",   // bid.* = 0052 입찰 대행
   "bid.to_place_due", "bid.worker_down", "bid.to_buy_due",
-  "center.step_due", "center.step_overdue"] as const;   // 0057 센터 접수(CarryToJ 신청·재팬비즈 입고 예정) 필요·6시간 지연   // 0055 워커 연결: 재알림(마감 2·1시간 전·접수 확인 10분 지연), 워커 이상으로 접수 자동 중단
+  "center.step_due", "center.step_overdue",
+  "consign.requested", "consign.closed"] as const;   // 0065 위탁 판매 신청(에어쉽 결정 대기함 카드 열기·닫기)
+  // 0057 센터 접수(CarryToJ 신청·재팬비즈 입고 예정) 필요·6시간 지연   // 0055 워커 연결: 재알림(마감 2·1시간 전·접수 확인 10분 지연), 워커 이상으로 접수 자동 중단
 export const CENTER_COUNTRY: Record<string, "KR" | "JP"> = { SEOUL: "KR", NARITA: "JP" };
 export const MAX_SKEW_S = 300;
 
@@ -118,12 +120,14 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export type OutboxRow = {
   id: number; event_id: string; type: string; code: string | null; amount: number | null; currency: string | null;
   path: string | null; target_type: string | null; target_id: string | null; occurred_at: string;
+  summary?: string | null;   // 물건 요약(위탁 신청, 0065). 연락처 없음
 };
 export function eventBody(r: OutboxRow, siteUrl: string) {
   return {
     api_version: OPS_API_VERSION, event_id: r.event_id, site_key: OPS_SITE.key, type: r.type,
     code: r.code, amount: r.amount, currency: r.currency, url: r.path ? siteUrl + r.path : null,
     occurred_at: r.occurred_at, target: r.target_type ? { type: r.target_type, id: r.target_id } : null,
+    summary: r.summary ?? null,
   };
 }
 
