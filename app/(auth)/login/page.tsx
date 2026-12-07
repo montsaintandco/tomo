@@ -7,7 +7,15 @@ export const metadata = { title: "로그인 · ログイン", robots: { index: f
 // LINE 로그인(Supabase 사용자 지정 OIDC 공급자 custom:line) 이 켜졌나 — 꺼져 있거나 없으면 authorize 가 400, 켜져 있으면 LINE 으로 302.
 // 키가 대시보드에 들어가기 전에는 버튼을 숨긴다. 5분 캐시(켜고 나서 최대 5분 뒤 버튼이 보인다). 확인 실패면 숨긴다
 const LINE_PROVIDER = "custom:line";
+// fetch 캐시가 이 동적 페이지에서 먹지 않아(운영 실측: 화면마다 authorize 호출) 서버 메모리에 5분 둔다
+let lineCache: { at: number; on: boolean } | null = null;
 async function lineEnabled(): Promise<boolean> {
+  if (lineCache && Date.now() - lineCache.at < 300_000) return lineCache.on;
+  const on = await probeLine();
+  lineCache = { at: Date.now(), on };
+  return on;
+}
+async function probeLine(): Promise<boolean> {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!base) return false;
   try {
