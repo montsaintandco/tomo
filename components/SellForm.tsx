@@ -42,7 +42,7 @@ export type SellPrefill = { title: string; description: string; price?: number }
 class SellError extends Error {}
 
 // initial이 있으면 수정 모드 (PATCH /api/listings/[id]) — 같은 폼, 같은 검증
-// guest = 비로그인 미리보기(2026-12-07): 입력은 다 되고, 「등록」 때 입력·사진을 lib/sell-draft 에 저장하고 로그인으로 보낸다. top = 위탁 탭·수수료 띠
+// guest = 비로그인 미리보기(2026-12-07): 입력은 다 되고, 「등록」 때 입력·사진을 lib/sell-draft 에 저장하고 로그인으로 보낸다. top = 수수료 0% 띠
 export default function SellForm({ lang, hint, initial, prefill, importMsg, currency = "KRW", guest = false, top }: {
   lang: Lang; hint: string; initial?: SellInitial; prefill?: SellPrefill; importMsg?: string; currency?: "KRW" | "JPY"; guest?: boolean; top?: React.ReactNode;
 }) {
@@ -358,6 +358,11 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
             <input type="checkbox" className="h-4 w-4 accent-accent" checked={crossBorder} onChange={(e) => setCrossBorder(e.target.checked)} disabled={locked} />
             {t(lang, "sell.crossBorder")}
           </label>
+          {crossBorder && (auction || tradeMethod !== "direct") && (
+            <p className="rounded-card bg-tomo-navy/5 p-3 text-[12px] leading-relaxed text-ink">
+              {t(lang, "sell.crossBorderNote", { center: t(lang, currency === "KRW" ? "center.SEOUL" : "center.NARITA") })}
+            </p>
+          )}
           {needWeight && !locked && (
             <fieldset>
               <legend className={`mb-1 ${LABEL}`}>{t(lang, "sell.weight")}</legend>

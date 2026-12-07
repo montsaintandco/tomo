@@ -23,7 +23,7 @@ export function saveDraft(key: string, d: Record<string, unknown>): boolean {
 
 export const clearDraft = (key: string) => { try { localStorage.removeItem(key); } catch { /* 무시 */ } };
 /** 로그인·온보딩 뒤 갈 곳 — 판매·위탁 입력이 남아 있으면 그 화면으로 */
-export const afterAuthPath = () => readDraft(CONSIGN_DRAFT_KEY) ? "/sell?mode=consign" : readDraft(SELL_DRAFT_KEY) ? "/sell" : "/";
+export const afterAuthPath = () => readDraft(SELL_DRAFT_KEY) ? "/sell" : "/";   // 위탁(CONSIGN_DRAFT_KEY)은 2026-12-07 중단
 
 export const blobToDataUrl = (b: Blob) => new Promise<string>((ok, no) => {
   const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(b);

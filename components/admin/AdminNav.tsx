@@ -14,7 +14,7 @@ const GROUPS: { label: string; items: { href: string; label: string; count?: key
     { href: "/admin/transactions", label: "거래" },
     { href: "/admin/auctions", label: "경매", count: "auctions" },
     { href: "/admin/center", label: "센터", count: "center" },
-    { href: "/admin/consign", label: "위탁 신청", count: "consign" },
+    // 위탁 신청(/admin/consign)은 2026-12-07 위탁 판매 중단으로 메뉴에서 뺐다. 화면·표는 남김
     { href: "/admin/disputes", label: "분쟁", count: "disputes" },
   ] },
   { label: "고객", items: [
