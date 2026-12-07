@@ -9,6 +9,8 @@ describe("비로그인 장바구니 쿠키", () => {
     const raw = serializeGuestCart([[A, ""], [B, "abcDEF123456"]]);
     expect(parseGuestCart(raw)).toEqual([[A, ""], [B, "abcDEF123456"]]);
     expect(parseGuestCart(encodeURIComponent(JSON.stringify([[A, ""], [A, ""], ["x", ""], [B, "bad id!"], 3])))).toEqual([[A, ""]]);
+    expect(parseGuestCart(encodeURIComponent(raw))).toEqual([[A, ""], [B, "abcDEF123456"]]); // Next 쿠키 API 가 한 번 더 인코딩한 값
+    expect(parseGuestCart(JSON.stringify([[A, ""]]))).toEqual([[A, ""]]); // 이미 풀린 값
     expect(parseGuestCart("%%%")).toEqual([]);
     expect(parseGuestCart(undefined)).toEqual([]);
   });

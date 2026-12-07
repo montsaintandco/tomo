@@ -4,7 +4,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { upsertExternalItem } from "@/lib/market/item";
 import { SOURCE_LABEL, type MarketSource } from "@/lib/market/types";
 import { allow, clientIp } from "@/lib/ratelimit";
-import { GUEST_CART_COOKIE, GUEST_CART_MAX, GUEST_CART_MAX_AGE, addGuestLine, guestLineId, parseGuestCart, serializeGuestCart } from "@/lib/guest-cart";
+import { GUEST_CART_COOKIE, GUEST_CART_MAX, GUEST_CART_MAX_AGE, addGuestLine, guestLineId, parseGuestCart, guestCartJson } from "@/lib/guest-cart";
 import { apiError, reqLang } from "@/lib/api-error";
 
 export const runtime = "nodejs";
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
     if (before.length >= GUEST_CART_MAX && !before.some(([i, v]) => i === itemId && v === variantId)) return apiError(lang, "cart.guestFull", 409);
     const lines = addGuestLine(before, itemId, variantId);
     const res = NextResponse.json({ itemId, lineId: guestLineId(itemId, variantId), count: lines.length, guest: true }, { status: 201 });
-    res.cookies.set(GUEST_CART_COOKIE, serializeGuestCart(lines), { path: "/", maxAge: GUEST_CART_MAX_AGE, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+    res.cookies.set(GUEST_CART_COOKIE, guestCartJson(lines), { path: "/", maxAge: GUEST_CART_MAX_AGE, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
     return res;
   }
   const user = auth.user!;

@@ -11,7 +11,9 @@ export type GuestLine = [itemId: string, variantId: string];
 export function parseGuestCart(raw: string | undefined | null): GuestLine[] {
   if (!raw) return [];
   try {
-    const v: unknown = JSON.parse(decodeURIComponent(raw));
+    let s = raw;
+    for (let i = 0; i < 3 && s.startsWith("%"); i++) s = decodeURIComponent(s); // 한 번 또는 두 번 인코딩된 값 모두 받는다(Next 쿠키 API 는 값을 다시 인코딩한다)
+    const v: unknown = JSON.parse(s);
     if (!Array.isArray(v)) return [];
     const seen = new Set<string>();
     return v.flatMap((x): GuestLine[] => {
@@ -24,7 +26,9 @@ export function parseGuestCart(raw: string | undefined | null): GuestLine[] {
   } catch { return []; }
 }
 
-export const serializeGuestCart = (lines: GuestLine[]) => encodeURIComponent(JSON.stringify(lines.slice(0, GUEST_CART_MAX)));
+/** 쿠키 값(브라우저 document.cookie 용, 한 번 인코딩). Next res.cookies.set 에는 guestCartJson 을 넘긴다(Next 가 인코딩한다) */
+export const guestCartJson = (lines: GuestLine[]) => JSON.stringify(lines.slice(0, GUEST_CART_MAX));
+export const serializeGuestCart = (lines: GuestLine[]) => encodeURIComponent(guestCartJson(lines));
 
 /** 화면 줄 번호(비로그인) — cart_items.id 대신 쓴다 */
 export const guestLineId = (itemId: string, variantId: string) => `${itemId}~${variantId}`;
