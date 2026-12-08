@@ -7,6 +7,10 @@ import { apiError, reqLang } from "@/lib/api-error";
 import { allow } from "@/lib/ratelimit";
 import { recheckItems, BLOCKING, ORDER_FRESH_MS, type RecheckRow, type RecheckChange } from "@/lib/price-check";
 import { linePrice } from "@/lib/cart-line";
+import { CUSTOMS_FREE_LIMIT } from "@/lib/fees";
+
+// R7(Ren 12/08): 원화 주문 상품 합계가 면세 한도(₩200,000)를 넘으면 대행 경로 관부가세 납부 방식 확인 전까지 견적 흐름으로 받는다
+const overQuoteLimit = (o: { currency: string; subtotal?: number | null }) => o.currency === "KRW" && Number(o.subtotal ?? 0) > CUSTOMS_FREE_LIMIT.KRW;
 
 export const runtime = "nodejs";
 
@@ -76,12 +80,13 @@ export async function POST(req: Request) {
   const { data: profile } = await supabase.from("profiles").select("language, country").eq("id", auth.user.id).single();
   const lang = profile?.language === "ja" ? "ja" : "ko";
 
-  let order: { id: string; total: number; currency: string; payment_method: string; status: string; stripe_session_id?: string | null; created_at?: string };
+  let order: { id: string; total: number; subtotal?: number | null; currency: string; payment_method: string; status: string; stripe_session_id?: string | null; created_at?: string };
   let stale = false; // 재결제 주문이 15분을 넘겨 다시 확인해야 하는지
   if (typeof body.orderId === "string") {
-    const { data } = await supabase.from("proxy_orders").select("id, total, currency, payment_method, status, stripe_session_id, created_at").eq("id", body.orderId).maybeSingle();
+    const { data } = await supabase.from("proxy_orders").select("id, total, currency, payment_method, status, stripe_session_id, created_at, subtotal").eq("id", body.orderId).maybeSingle();
     if (!data || data.status !== "pending_payment") return apiError(lang, "pay.err.notPayable");
     order = data;
+    if (overQuoteLimit(data)) return apiError(lang, "pay.err.quoteRequired", 409);
     stale = Date.now() - new Date(data.created_at).getTime() > ORDER_FRESH_MS;
   } else {
     const ship = body.ship ?? {};
@@ -115,6 +120,10 @@ export async function POST(req: Request) {
     });
     if (error) return rpcError(lang, error.message);
     order = data;
+    if (overQuoteLimit(order)) {   // 결제 전 주문을 취소하고 견적 안내
+      await supabase.rpc("cancel_proxy_order", { p_id: order.id });
+      return apiError(lang, "pay.err.quoteRequired", 409);
+    }
     // 한국 수취: 주문에 통관부호 스냅샷. 실패하면 결제 전 주문을 취소하고 알린다
     if (book.addressId) {
       const { error: pErr } = await supabase.rpc("attach_order_pccc", { p_order_id: order.id, p_address_id: book.addressId });

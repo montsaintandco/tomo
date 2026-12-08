@@ -3,6 +3,7 @@ import { PageHeader, Panel, Table, Pill, FilterTabs, Pager, AgeBadge, Thumb, ORD
 import { hrefWith, pageOf } from "@/components/admin/paging";
 import DetailSheet from "@/components/admin/DetailSheet";
 import OrderStatusForm, { type StatusOption } from "@/components/admin/OrderStatusForm";
+import AgencyRecordForm from "@/components/admin/AgencyRecordForm";
 import AutoRefresh from "@/components/admin/AutoRefresh";
 import { agingLevel, nowMs, PROXY_STAGE } from "@/lib/admin-aging";
 import { t, type I18nKey } from "@/lib/i18n";
@@ -19,7 +20,8 @@ type Order = {
   id: string; code: string | null; status: string; currency: string; subtotal: number; intl_shipping: number; service_fee: number; total: number; payment_method: string;
   ship_name: string; ship_address: string; created_at: string; profiles: { nickname: string } | null; proxy_requests: { count: number }[];
 };
-type Item = { id: string; status: string; updated_at: string; intl_tracking: string | null; variant_name: string | null; external_items: { title: string; images: string[]; source: string } | null };
+type Item = { id: string; status: string; updated_at: string; intl_tracking: string | null; variant_name: string | null;
+  quote_item_price: number | null; agency: string | null; agency_no: string | null; agency_account: string | null; external_items: { title: string; images: string[]; source: string; price: number } | null };
 const JP_SOURCES = ["mercari", "yahoo_auction", "yahoo_flea"];
 
 // 대행 주문(카트 결제 단위) — 페이지 넘김·URL 필터. 행의 「상세」는 오른쪽 시트(?open=)에서 항목별 상태를 바꾼다(0037)
@@ -105,7 +107,7 @@ async function OrderSheet({ id, closeHref }: { id: string; closeHref: string }) 
   const supabase = await createServerSupabase();
   const [orderRes, itemRes, transRes] = await Promise.all([
     supabase.from("proxy_orders").select("id, code, status, currency, total, created_at, profiles!proxy_orders_user_id_fkey(nickname)").eq("id", id).maybeSingle(),
-    supabase.from("proxy_requests").select("id, status, updated_at, intl_tracking, variant_name, external_items(title, images, source)").eq("order_id", id).order("created_at"),
+    supabase.from("proxy_requests").select("id, status, updated_at, intl_tracking, variant_name, quote_item_price, agency, agency_no, agency_account, external_items(title, images, source, price)").eq("order_id", id).order("created_at"),
     supabase.from("admin_order_transitions").select("from_status, to_status, kind"),
   ]);
   const o = orderRes.data as unknown as { id: string; code: string | null; status: string; currency: string; total: number; created_at: string; profiles: { nickname: string } | null } | null;
@@ -144,11 +146,16 @@ async function OrderSheet({ id, closeHref }: { id: string; closeHref: string }) 
                     <Pill tone={PROXY_META[it.status]?.tone}>{pLabel(it.status)}</Pill>
                     {stage && <AgeBadge since={it.updated_at} level={agingLevel(it.updated_at, stage, now)} now={now} />}
                     {it.intl_tracking && <span className="a-muted tnum">운송장 {it.intl_tracking}</span>}
+                    {it.agency_no && <span className="a-muted tnum" data-agency-no>대행 {it.agency_no}{it.agency_account ? ` · ${it.agency_account}` : ""}</span>}
                   </span>
                 </div>
               </div>
               {["completed", "cancelled"].includes(it.status) ? <p className="a-faint text-[12px]">끝난 항목이에요.</p>
-                : <OrderStatusForm key={`${it.id}-${it.status}`} id={it.id} options={opts} />}
+                : <>
+                  {o.status === "paid" && it.status === "paid" && !it.agency_no && JP_SOURCES.includes(it.external_items?.source ?? "") &&
+                    <AgencyRecordForm id={it.id} defaultItemJpy={it.quote_item_price ?? it.external_items?.price} />}
+                  <OrderStatusForm key={`${it.id}-${it.status}`} id={it.id} options={opts} />
+                </>}
             </li>
           );
         })}

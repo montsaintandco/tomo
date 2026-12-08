@@ -497,3 +497,14 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
 - 6c 판매 수수료 0% 기간(0064 fee_promo 한 행, 기본 꺼짐): /admin/payouts 맨 위 「판매 수수료 0% 기간 (표시 전용)」 — 켜고 기간 안이면 /sell 위에 「지금 판매 수수료 0% · ○월 ○일까지」 띠만. **실제 수수료는 그대로 10%**(start_transaction floor(price*0.10) → platform_fee → credit_sale_on_complete, 거래 화면 tx.feeNote 는 lib/fees sellerPayout). 운영에서 켜지 않는다.
   - 실제 적용 설계안(미구현, 돈 경로라 승인 필요): ① start_transaction·start_auction_transaction 이 거래 생성 시각에 fee_promo 가 켜져 있고 기간 안이면 platform_fee = 0 ② 거래 화면·tx.feeNote·payout 계산을 sellerPayout(item_price) 대신 tx.platform_fee 로 ③ /help·llms·AI 상담의 「10%」 문구에 기간 표시 ④ 기간 판정은 DB now() 한 곳.
 - 남은 것: 위탁 신청은 에어쉽 어드민(airship.click/admin/sites/tomo)과 텔레그램 알림에 아직 안 나간다(ops_outbox 이벤트·운영 API 미연결) — 당분간 tomomarket.net/admin/consign 에서 본다.
+
+## 2026-12-08 일본 마켓 대행사 구매 경로 P0~P2 · 직거래 기한 D1~D3 · R7 (Ren 결정 10개 「추천」)
+- 설계: memory/work/tomo/purchase-route-design-20261207.md. 0067 번호는 레포·운영에 없어 건너뜀(0068 다음 0069).
+- 0069(운영 적용 12/08): proxy_requests 대행 기록 칸(agency·agency_account·agency_no JB…/SW… 유일·agency_item_jpy·agency_ship_jpy·agency_paid1_krw), 배송 묶음 표 proxy_agency_shipments, 함수 admin_record_agency_purchase(멱등)·admin_record_agency_shipment. 일본 마켓 항목 paid→purchasing 은 agency_no 없으면 트리거가 거절(입찰 낙찰 주문 제외). 0066 카드 닫기(proxy.buy_closed)는 대행 기록 저장 때도 나간다. 새 이벤트 proxy.agency_due(결제 2시간 뒤 기록 없음)·tx.ship_overdue.
+- D1: transactions.paid_at·ship_overdue_at. 「발송까지」 끝값(2·3·7일) 넘김 → 판매자 알림 tx_ship_overdue + 운영 이벤트 + /admin/transactions?status=ship_overdue + 운영 건수 trades.ship_overdue.
+- D3: transactions.shipped_at·auto_deliver_reminded_at. shipped 7일·shipped_international 14일 → delivered(2일 전 구매자 알림 tx_auto_deliver_soon, 알림 뒤 최소 1일, 환불 대기 건 제외). 이후 기존 cron_auto_complete 7일. 크론 tomo_tx_deadlines(10분)·cron_runs job=tx_deadlines.
+- D2: listings 트리거 — cross_border_enabled 면 shipping_payer = seller. 판매 폼은 해외 판매 체크 시 착불 버튼 숨김.
+- R7: /api/order — 원화 주문 상품 합계 > ₩200,000 이면 주문 취소 후 pay.err.quoteRequired(견적으로).
+- 운영 API: POST /api/ops/proxy/:id/agency, POST /api/ops/proxy-orders/:id/agency-shipment (ops). /proxy 목록에 대행 칸.
+- 어드민 대행 주문 상세: 결제 완료 일본 항목에 「대행 기록」 입력 칸(재팬비즈 기본). 경고 띠 문구 갱신(유지).
+- P0: Actions Variables 에 NEXT_PUBLIC_MARKET_AUCTION 없음(꺼짐) 확인. docs/aaa/12 결정 12 교체, 16 5.2 대체됨.

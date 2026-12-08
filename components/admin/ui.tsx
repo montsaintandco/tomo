@@ -165,7 +165,7 @@ export const ORDER_META: Record<string, { label: string; tone: Tone }> = {
 export function JpBuyWarning() {
   return (
     <p role="alert" data-jp-buy-warning className="mb-3 rounded-md border-2 border-tomo-coral-deep p-2.5 text-[13px] font-bold text-tomo-coral-deep">
-      일본 마켓(메루카리·야후) 주문은 운영자 계정으로 직접 구매하지 마세요 — 에어쉽 결정 대기함 카드를 확인하고 쇼핑월드·재팬비즈로 구매합니다. 구매 후 여기서 「구매 진행」으로 바꾸면 카드가 닫혀요.
+      일본 마켓(메루카리·야후) 주문은 운영자 계정으로 직접 구매하지 마세요 — 재팬비즈(기본, 못 사는 건만 쇼핑월드)로 신청하고 아래 「대행 기록」에 번호(JB…/SW…)를 저장하면 결정 대기함 카드가 닫혀요. 기록 없이는 「구매 진행」으로 넘어가지 않아요.
       {" "}<a href="https://airship.click/admin/decisions?t=open" target="_blank" rel="noreferrer" className="underline">결정 대기함 ↗</a>
     </p>
   );

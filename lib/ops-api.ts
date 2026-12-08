@@ -37,7 +37,8 @@ const statusOf = (admin: SupabaseClient, table: string, id: string, col = "statu
 
 // variant_id·variant_name(0062) = 고객이 고른 옵션(메루카리 Shops). 운영자는 이 옵션을 사야 한다 — 에어쉽 연결 화면이 「옵션: <원문>」으로 보인다
 const PROXY_COLS = `id, status, center, variant_id, variant_name, quote_item_price, quote_fee, quote_shipping, quote_total, intl_tracking, note, cancel_reason, cancel_requested_at,
-  refund_amount, order_id, created_at, updated_at, external_items(title, title_translated, url, source, price, currency),
+  refund_amount, order_id, created_at, updated_at, agency, agency_account, agency_no, agency_item_jpy, agency_ship_jpy, agency_paid1_krw, agency_paid1_at, agency_recorded_at,
+  external_items(title, title_translated, url, source, price, currency),
   customer:profiles!proxy_requests_user_id_fkey(id, nickname), proxy_orders(code, status, currency, total, paid_krw)`;
 const TX_COLS = `id, code, status, center, is_cross_border, meetup, item_price, intl_shipping_fee, platform_fee, currency, paid_krw, refund_pending,
   dispute_reason, dispute_resolution, disputed_from, cancel_reason, domestic_tracking, intl_tracking, created_at, updated_at, delivered_at,
@@ -118,6 +119,9 @@ const counts: Handler = async ({ admin }) => {
     { key: "center.forward_jp", label: "입고 예정 등록 필요(재팬비즈)", capability: "center", url: "/admin/center", stage: "forward", since: "due_at",
       q: admin.from("tx_center_steps").select("due_at, transactions!tx_center_steps_tx_id_fkey!inner(status)", { count: "exact" }).eq("center", "NARITA").is("done_at", null)
         .not("transactions.status", "in", "(cancelled,pending_payment)").order("due_at").limit(1000) },
+    // 0069 D1 직거래 발송 기한 넘김(판매자 알림 보냄, 발송 전)
+    { key: "trades.ship_overdue", label: "발송 기한 넘김", capability: "c2c", url: "/admin/transactions?status=ship_overdue", stage: "dispute", since: "ship_overdue_at",
+      q: admin.from("transactions").select("ship_overdue_at", { count: "exact" }).eq("status", "paid").not("ship_overdue_at", "is", null).order("ship_overdue_at").limit(1000) },
     { key: "disputes.open", label: "분쟁", capability: "disputes", url: "/admin/disputes", stage: "dispute", since: "updated_at",
       q: admin.from("transactions").select("updated_at", { count: "exact" }).eq("status", "disputed").order("updated_at").limit(1000) },
     { key: "support.open", label: "문의 미답변", capability: "support", url: "/admin/support", stage: "support", since: "created_at",
@@ -540,6 +544,30 @@ const ROUTES: Route[] = [
     if (!to) return bad("to required");
     return runOp(ctx, { action: "proxy.status", target: id, current: statusOf(ctx.admin, "proxy_requests", id),
       run: async (sb) => rpcRes(await sb!.rpc("admin_set_order_status", { p_id: id, p_status: to, p_note: str(ctx.body.note, 500), p_tracking: str(ctx.body.tracking, 100) || null })) });
+  } },
+  // 0069 대행 기록(재팬비즈 JB…·쇼핑월드 SW…). 같은 값 재요청 = 성공(DB 멱등). 고객 돈은 안 움직인다(ops)
+  { method: "POST", path: "proxy/:id/agency", need: "ops", h: async (ctx, [id]) => {
+    const nf = uuidOr404(id); if (nf) return nf;
+    const agency = str(ctx.body.agency, 20), no = str(ctx.body.agency_no, 20);
+    const n = (k: string) => { const v = ctx.body[k]; if (v == null || v === "") return null; const x = Number(v); return Number.isInteger(x) && x >= 0 && x <= 100_000_000 ? x : NaN; };
+    const [item, ship, paid1] = [n("item_jpy"), n("ship_jpy"), n("paid1_krw")];
+    if (!["japanbiz", "shoppingworld"].includes(agency) || !no || item === null || [item, ship, paid1].some((x) => Number.isNaN(x)))
+      return bad("agency(japanbiz|shoppingworld), agency_no, item_jpy required; ship_jpy·paid1_krw optional integers");
+    return runOp(ctx, { action: "proxy.agency", target: id, current: statusOf(ctx.admin, "proxy_requests", id),
+      run: async (sb) => rpcRes(await sb!.rpc("admin_record_agency_purchase", { p_id: id, p_agency: agency, p_account: str(ctx.body.account, 100),
+        p_no: no, p_item_jpy: item, p_ship_jpy: ship ?? 0, p_paid1_krw: paid1, p_expected_status: str(ctx.body.expected_status, 40) || "paid" })) });
+  } },
+  { method: "POST", path: "proxy-orders/:id/agency-shipment", need: "ops", h: async (ctx, [id]) => {
+    const nf = uuidOr404(id); if (nf) return nf;
+    const agency = str(ctx.body.agency, 20), shipNo = str(ctx.body.ship_no, 40);
+    const ids = Array.isArray(ctx.body.request_ids) ? (ctx.body.request_ids as unknown[]).filter((x): x is string => typeof x === "string" && UUID_RE.test(x)) : [];
+    const n = (k: string) => { const v = ctx.body[k]; if (v == null || v === "") return null; const x = Number(v); return Number.isInteger(x) && x >= 0 && x <= 100_000_000 ? x : NaN; };
+    const [paid2, weight] = [n("paid2_krw"), n("weight_g")];
+    if (!["japanbiz", "shoppingworld"].includes(agency) || !shipNo || !ids.length || [paid2, weight].some((x) => Number.isNaN(x)))
+      return bad("agency, ship_no, request_ids[] required; paid2_krw·weight_g optional integers");
+    return runOp(ctx, { action: "proxy.agency_shipment", target: id, current: statusOf(ctx.admin, "proxy_orders", id),
+      run: async (sb) => rpcRes(await sb!.rpc("admin_record_agency_shipment", { p_order_id: id, p_agency: agency, p_ship_no: shipNo, p_request_ids: ids,
+        p_paid2_krw: paid2, p_intl_tracking: str(ctx.body.intl_tracking, 100) || null, p_weight_g: weight })) });
   } },
   { method: "POST", path: "proxy/:id/cancel", need: "money", h: async (ctx, [id]) => {
     const nf = uuidOr404(id); if (nf) return nf;

@@ -337,8 +337,8 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
               <fieldset>
                 <legend className={`mb-1 ${LABEL}`}>{t(lang, "sell.payer")}</legend>
                 <div className="flex gap-2">
-                  {PAYERS.map((p) => (
-                    <button type="button" key={p} aria-pressed={shippingPayer === p} className={segOn(shippingPayer === p)}
+                  {PAYERS.filter((p) => !(crossBorder && p === "buyer")).map((p) => (   // 0069 D2: 해외 판매는 센터까지 국내 택배 = 판매자 부담 고정(착불 청구 경로 없음)
+                    <button type="button" key={p} aria-pressed={(crossBorder ? "seller" : shippingPayer) === p} className={segOn((crossBorder ? "seller" : shippingPayer) === p)}
                       onClick={() => setShippingPayer(p)}>{t(lang, `payer.${p}`)}</button>
                   ))}
                 </div>

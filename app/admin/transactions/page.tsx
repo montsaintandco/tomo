@@ -14,7 +14,7 @@ const REFUND: Record<string, { label: string; tone: "amber" | "red" | "green" }>
 
 const OPEN = ["paid", "shipped", "shipped_to_center", "center_received", "shipped_international", "delivered"];
 const FILTERS = [
-  { value: "", label: "전체" }, { value: "open", label: "진행 중" }, { value: "disputed", label: "분쟁" },
+  { value: "", label: "전체" }, { value: "open", label: "진행 중" }, { value: "ship_overdue", label: "발송 기한 넘김" }, { value: "disputed", label: "분쟁" },
   { value: "completed", label: "완료" }, { value: "cancelled", label: "취소" }, { value: "pending_payment", label: "결제 대기" },
 ];
 
@@ -31,6 +31,7 @@ export default async function AdminTransactionsPage(props: { searchParams: Promi
     .select("id, code, status, is_cross_border, meetup, center, item_price, currency, updated_at, listings!transactions_listing_id_fkey(title), buyer:profiles!transactions_buyer_id_fkey(nickname), seller:profiles!transactions_seller_id_fkey(nickname)", { count: "exact" })
     .order("updated_at", { ascending: false }).range(from, to);
   if (status === "open") q = q.in("status", OPEN);
+  else if (status === "ship_overdue") q = q.eq("status", "paid").not("ship_overdue_at", "is", null);   // 0069 D1: 기한 넘김 알림을 보낸 발송 전 거래
   else if (status) q = q.eq("status", status);
   if (qText) q = q.eq("code", code?.kind === "tx" ? code.code : "-");   // 번호가 아니면 0건
   const { data, count } = await q;
