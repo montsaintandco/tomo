@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
-import { settleSession } from "@/lib/stripe-settle";
+import { settleSession, settleProxySettlement } from "@/lib/stripe-settle";
 import { settleMarketBidSession } from "@/lib/market-bid.server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -27,6 +27,10 @@ export async function POST(req: Request) {
         // 입찰 신청(승인만, 0050). 완료 세션은 payment_status unpaid + PI requires_capture 라 아래 일반 확정과 따로 본다
         const m = await settleMarketBidSession(stripe, createAdminSupabase(), s);
         if (m && m.status !== "authorized" && m.status !== "paid" && m.status !== "unpaid") console.error("[stripe webhook] mb", m);
+      } else if (s.metadata?.kind === "ps") {
+        // 구매대행 2차 결제(0070)
+        const p = await settleProxySettlement(stripe, createAdminSupabase(), s);
+        if (p && p.status !== "paid" && p.status !== "unpaid") console.error("[stripe webhook] ps", p);
       } else {
         const r = await settleSession(stripe, createAdminSupabase(), s);
         if (r && r.status !== "paid" && r.status !== "unpaid") console.error("[stripe webhook]", r);

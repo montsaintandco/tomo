@@ -22,13 +22,15 @@ export function ProxyTotalBox({ lang, totals, original, shippingIncluded }: {
     <section aria-label={t(lang, "detail.totalTitle")} className="rounded-card border border-tomo-navy/10 p-3.5 text-[13px]">
       <Line k={t(lang, "detail.itemPrice")} v={original ? `${f(totals.subtotal)} (${original})` : f(totals.subtotal)} />
       <Line k={t(lang, "detail.localShip")} v={t(lang, shippingIncluded === false ? "detail.localShipBuyer" : "detail.localShipSeller")} />
-      <Line k={t(lang, "order.intlShipping")} sub={t(lang, "detail.perOrder")} v={f(totals.intlShipping)} />
-      <Line k={t(lang, "order.customsLine")} v={f(totals.customs)} />
+      {totals.later ? <Line k={t(lang, "ts.laterLine")} v={t(lang, "ts.laterValue")} /> : <>
+        <Line k={t(lang, "order.intlShipping")} sub={t(lang, "detail.perOrder")} v={f(totals.intlShipping)} />
+        <Line k={t(lang, "order.customsLine")} v={f(totals.customs)} />
+      </>}
       <div className="mt-1.5 flex items-baseline justify-between gap-3 border-t border-tomo-navy/10 pt-2">
-        <span className="font-bold text-ink">{t(lang, "detail.totalTitle")}</span>
+        <span className="font-bold text-ink">{t(lang, totals.later ? "ts.firstPay" : "detail.totalTitle")}</span>
         <span className="tnum text-[17px] font-extrabold text-tomo-navy">{f(totals.total)}</span>
       </div>
-      <p className="mt-1.5 text-[11px] leading-relaxed text-ink-soft">{t(lang, "detail.totalNote")}<CostInfo lang={lang} /></p>
+      <p className="mt-1.5 text-[11px] leading-relaxed text-ink-soft">{t(lang, totals.later ? "ts.detailNote" : "detail.totalNote")}<CostInfo lang={lang} later={totals.later} /></p>
     </section>
   );
 }

@@ -25,6 +25,7 @@ export type PayMethod = "card" | "kakao_pay" | "naver_pay";
 export type PayKind = "tx" | "po";
 // mb = 해외 마켓 경매 입찰 신청(0050). 승인만 잡고(capture_method manual) 낙찰 때 실제 금액만 매입한다. 확정 경로는 lib/market-bid.server.ts
 // mbp = 매입 실패 뒤 고객 재결제(0053, 즉시 결제)
+// ps = 구매대행 2차 결제(0070, 입고 뒤 국제배송비·수수료). 확정 경로는 lib/stripe-settle settleProxySettlement
 // 같은 Stripe 계정을 다른 앱·환경이 같이 써도 남의 결제를 건드리지 않게 세션에 표시한다
 export const APP_TAG = `tomo:${process.env.NEXT_PUBLIC_SITE_URL ?? "local"}`;
 // 주소 이전(2026-12-03 tomo.airship.click → tomomarket.net) 전에 연 결제창도 우리 것으로 본다. 운영 빌드에서만.
@@ -36,7 +37,7 @@ export const SESSION_MINUTES = 30; // Stripe 최소값. DB 예약 유지(0031, 4
 // 고른 간편결제 + 카드(해외·국내 kr_card)를 같이 열고, 그래도 결제수단 오류면 카드만으로 1회 재시도(다른 오류는 그대로 던진다).
 // base/cur = 세션을 만들 때의 DB 금액(원래 통화). 확정 때 DB와 이것만 대조하고, 청구 원화(amount_total)는 우리가 만든 값이라 그대로 믿는다.
 export async function createSession(stripe: Stripe, o: {
-  kind: PayKind | "mb" | "mbp"; id: string; amount: number; base: number; cur: string; name: string; method: PayMethod; lang: "ko" | "ja";
+  kind: PayKind | "mb" | "mbp" | "ps"; id: string; amount: number; base: number; cur: string; name: string; method: PayMethod; lang: "ko" | "ja";
   email?: string | null; origin: string; back: string;
   manual?: boolean; // 승인만(카드만). 완료 세션 = payment_status unpaid + PaymentIntent requires_capture
 }): Promise<Stripe.Checkout.Session> {

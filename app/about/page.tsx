@@ -3,6 +3,7 @@ import { pageMeta, directFeeText } from "@/lib/seo";
 import { fillCompany } from "@/lib/company";
 import { getRequestLang } from "@/lib/locale";
 import { t } from "@/lib/i18n";
+import { PURCHASE_FEE_JPY, REMIT_FEE_LOW_JPY, REMIT_FEE_HIGH_JPY, JP_REMIT_CUTOFF_JPY } from "@/lib/proxy-fees";
 
 export async function generateMetadata() {
   return pageMeta("/about", "about", await getRequestLang());
@@ -14,8 +15,8 @@ const C = {
     h1: "일본에서만 파는 물건도, 한국에서만 파는 물건도",
     lead: "TOMO는 한국과 일본의 중고마켓을 한 곳에서 보고, 한 번 결제로 집까지 받는 서비스예요. 메루카리·야후 플리마·당근·중고나라 상품을 내 언어, 내 통화로 봅니다.",
     feeTitle: "구매대행 비용은 이것뿐",
-    feeRows: [["상품 가격", "원본 마켓 판매가를 환율 적용"], ["국제 배송비", "주문당 1회, 무게·부피로 미리 예측"], ["통관·관세", "관세·세금·통관·보험 일체. 면세 한도 이하 10%, 초과 시 세금 + 5%"]],
-    feeNote: "주문 시 1회 결제, 받으실 때 추가 청구 없음. 환율은 결제 시점 기준.",
+    feeRows: [["1차: 상품 가격", "주문할 때. 원본 마켓 판매가를 환율 적용"], ["2차: 국제 배송비", "일본 센터에서 잰 실제 무게 구간 요금"], ["2차: 수수료", `구매대행 상품당 ${PURCHASE_FEE_JPY}엔 + 송금 상품마다 ${REMIT_FEE_LOW_JPY}엔(${JP_REMIT_CUTOFF_JPY.toLocaleString("ko-KR")}엔 이상 ${REMIT_FEE_HIGH_JPY}엔)`]],
+    feeNote: "주문 때 상품 가격, 일본 센터 입고 뒤 국제배송비·수수료 2차 결제. 환율은 결제 시점 기준.",
     trust: [["에스크로 안전결제", "받고 확인한 뒤에 정산돼요."], ["센터 검수", "한국·일본 센터에서 확인 후 국제배송."], ["채팅 자동번역", "한국어·일본어 그대로 대화해요."]],
     bothTitle: "양방향이에요",
     both: "한국에서 일본 상품을, 일본에서 한국 상품을. 거주 국가는 마이페이지에서 바꿀 수 있어요.",

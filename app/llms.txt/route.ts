@@ -1,6 +1,7 @@
 import { SITE_URL } from "@/lib/site";
 import { company } from "@/lib/company";
-import { CUSTOMS_FREE_LIMIT, CUSTOMS_RATE_ABOVE, CUSTOMS_RATE_BELOW, PROXY_SHIPPING_ESTIMATE_JPY, PROXY_SHIPPING_ESTIMATE_KRW } from "@/lib/fees";
+import { CUSTOMS_FREE_LIMIT, CUSTOMS_RATE_ABOVE, CUSTOMS_RATE_BELOW, PROXY_SHIPPING_ESTIMATE_JPY } from "@/lib/fees";
+import { PURCHASE_FEE_JPY, REMIT_FEE_LOW_JPY, REMIT_FEE_HIGH_JPY, JP_REMIT_CUTOFF_JPY, jpAirFeeJpy } from "@/lib/proxy-fees";
 import { t } from "@/lib/i18n";
 import { directFeeText } from "@/lib/seo";
 import { auctionEnabled } from "@/lib/auction";
@@ -48,16 +49,18 @@ ${op}
 - 언어 / Languages: 한국어(기본), 日本語(${SITE_URL}/?lang=ja)
 
 ## What TOMO does
-- 구매대행: 상품 링크를 붙여넣거나 검색 → 주문 시 1회 결제(상품가 + 국제배송비 + 통관·관세) → TOMO가 현지 구매 → 한국/일본 센터 검수 → 국제배송 → 국내 택배. 결제 후 약 10~18일.
+- 구매대행(한국 고객 → 일본 마켓): 상품 링크를 붙여넣거나 검색 → 1차 결제(상품가) → TOMO가 현지 구매 → 일본 센터 검수·무게 측정 → 2차 결제(국제배송비·구매대행 수수료·송금 수수료) → 국제배송 → 국내 택배. 결제 후 약 10~18일.
 - 일본에서 당근·중고나라 상품 사기: 거주 국가를 일본(JP)으로 두고 검색하거나 상품 주소를 붙여넣는다 → 엔화로 1회 결제 → 한국 센터 검수 → 일본으로 배송.
 - 직거래: 양국 사용자가 올린 상품을 에스크로로 결제하고, 국제 거래는 팔린 뒤(결제 확인 뒤 판매자가 고른 「발송까지」 기간 안에) 판매자가 자기 나라 센터(한국 판매자 = 한국 센터, 일본 판매자 = 일본 센터)로 국내 택배를 보내고, 센터 검수를 거쳐 TOMO가 국제배송. 센터로 미리 보내는 위탁 판매는 없다. 여행 중 현지에서 직접 받는 "여행 직거래"도 가능.
 - 채팅 자동번역: 한국어·일본어 대화가 서로의 언어로 전달된다.
 
 ## Fees
-- 구매대행: 별도 대행 수수료 항목 없음. 결제 항목은 상품 가격, 국제 배송비, 통관·관세 세 가지.
+- 구매대행(한국 고객 → 일본 마켓, 2단계): 1차 = 상품 가격. 2차(일본 센터 입고 뒤) = 구매대행 수수료 상품당 ${PURCHASE_FEE_JPY}엔 + 송금 수수료 상품마다 ${REMIT_FEE_LOW_JPY}엔(상품 금액 ${JP_REMIT_CUTOFF_JPY.toLocaleString()}엔 이상 ${REMIT_FEE_HIGH_JPY}엔) + 국제배송비(실제 무게 구간 요금, 예 1kg ${(jpAirFeeJpy(1000) ?? 0).toLocaleString()}엔). 엔화 금액을 결제 시점 환율로 원화 결제. 2차 결제 뒤 발송.
+- 구매대행(일본 고객 → 한국 마켓): 별도 대행 수수료 항목 없음. 결제 항목은 상품 가격, 국제 배송비, 통관·관세 세 가지(주문 시 1회).
 - 현지 유통비: ${t("ko", "seo.fee.localShip")}
-- 국제 배송비: 주문당 1회, 무게·부피로 미리 예측(소형 기준 약 ${PROXY_SHIPPING_ESTIMATE_KRW.toLocaleString()}원 / ${PROXY_SHIPPING_ESTIMATE_JPY.toLocaleString()}엔).
-- 통관·관세: 면세 한도(KRW ${CUSTOMS_FREE_LIMIT.KRW.toLocaleString()} / JPY ${CUSTOMS_FREE_LIMIT.JPY.toLocaleString()}) 이하면 상품가의 ${pct(CUSTOMS_RATE_BELOW)}, 초과 시 세금 + ${pct(CUSTOMS_RATE_ABOVE)}. 받을 때 추가 청구 없음.
+- 일본 고객 국제 배송비: 주문당 1회 약 ${PROXY_SHIPPING_ESTIMATE_JPY.toLocaleString()}엔.
+- 일본 고객 통관·관세: 면세 한도(JPY ${CUSTOMS_FREE_LIMIT.JPY.toLocaleString()}) 이하면 상품가의 ${pct(CUSTOMS_RATE_BELOW)}, 초과 시 세금 + ${pct(CUSTOMS_RATE_ABOVE)}. 받을 때 추가 청구 없음.
+- 한국 고객 일본 마켓 주문은 상품 합계가 KRW ${CUSTOMS_FREE_LIMIT.KRW.toLocaleString()} 이하일 때 바로 주문, 넘으면 결제 전 견적.
 - 직거래: ${directFeeText("ko")}
 - 직거래 국제 배송비: 한국 → 일본은 판매자가 고른 포장 후 무게 구간 금액(예: 1kg 이하 9,260원, 부피무게 = 가로×세로×높이 cm ÷ 6000 중 큰 값), 일본 → 한국은 900엔. 센터 실측이 더 무거우면 차액은 판매자 정산에서 뺀다(구매자 추가 청구 없음).
 - 통관 예치금: 한국 → 일본 직거래에서 상품가 16,666엔 이상이면 상품가의 10%를 결제에 포함하고, 실제 세금과 정산해 남으면 환불한다(모자라도 추가 청구 없음). 판매자 정산·수수료에는 넣지 않는다.

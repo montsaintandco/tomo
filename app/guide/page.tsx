@@ -5,6 +5,7 @@ import { getRequestLang } from "@/lib/locale";
 import { t, type Lang } from "@/lib/i18n";
 import { formatPrice } from "@/lib/currency";
 import { CUSTOMS_FREE_LIMIT, proxyOrderTotal } from "@/lib/fees";
+import { proxySettleFees } from "@/lib/proxy-fees";
 import { GUIDE_C as C } from "@/lib/guide-content";
 
 // 구매대행 랜딩 — "메루카리 구매대행"·"일본 구매대행"·"야후 플리마 구매대행" 검색 의도용.
@@ -117,7 +118,44 @@ export default async function GuidePage() {
 // ko = 메루카리 상품(원화 환산가), ja = 한국 마켓 상품(엔화 환산가). 면세 한도 이하·초과 한 칸씩
 const EXAMPLE_PRICE = { KRW: [50000, 300000], JPY: [5000, 20000] } as const;
 
+// 한국어(일본 마켓 구매대행) = 2단계 결제 예시(0070): 상품 ¥3,000 1개, 상자 0.5·1·2kg. 숫자는 lib/proxy-fees(고객가)
+const TWO_STAGE_PRICE = 3000;
+function TwoStageExample({ lang }: { lang: Lang }) {
+  const ws = [500, 1000, 2000];
+  const cols = ws.map((g) => proxySettleFees([{ price: TWO_STAGE_PRICE, source: "mercari" }], g));
+  const y = (n: number | null) => formatPrice(n ?? 0, "JPY", lang);
+  const rows: [string, (c: (typeof cols)[number]) => number | null][] = [
+    [t(lang, "ts.ex.first"), () => TWO_STAGE_PRICE], [t(lang, "ts.purchase"), (c) => c.purchase], [t(lang, "ts.remit"), (c) => c.remit],
+    [t(lang, "order.intlShipping"), (c) => c.ship], [t(lang, "ts.ex.second"), (c) => c.total],
+  ];
+  return (
+    <section className="mt-10" aria-labelledby="example" data-two-stage-example>
+      <h2 id="example" className="text-[17px] font-extrabold text-ink">{t(lang, "ts.ex.title", { price: y(TWO_STAGE_PRICE) })}</h2>
+      <div className="mt-3 overflow-x-auto rounded-card border border-tomo-navy/10">
+        <table className="w-full text-sm">
+          <thead className="bg-tomo-navy/5 text-[12px] text-ink-soft">
+            <tr>
+              <th scope="col" className="px-4 py-2 text-left font-bold"></th>
+              {ws.map((g) => <th key={g} scope="col" className="px-4 py-2 text-right font-bold">{g / 1000}kg</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-tomo-navy/10">
+            {rows.map(([k, f], i) => (
+              <tr key={k} className={i === rows.length - 1 ? "font-bold text-ink" : "text-ink-soft"}>
+                <th scope="row" className="px-4 py-2.5 text-left font-bold text-ink">{k}</th>
+                {cols.map((c, j) => <td key={j} className="tnum px-4 py-2.5 text-right">{y(f(c))}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[12px] text-ink-soft">{t(lang, "ts.ex.note")}</p>
+    </section>
+  );
+}
+
 function TotalExample({ lang }: { lang: Lang }) {
+  if (lang !== "ja") return <TwoStageExample lang={lang} />;
   const cur = lang === "ja" ? "JPY" : "KRW";
   const cols = EXAMPLE_PRICE[cur].map((price) => proxyOrderTotal([{ price, currency: cur }], cur, 1));
   const fmt = (n: number) => formatPrice(n, cur, lang);

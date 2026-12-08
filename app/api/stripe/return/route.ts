@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStripe, type PayKind } from "@/lib/stripe";
-import { settleSession, backPath } from "@/lib/stripe-settle";
+import { settleSession, settleProxySettlement, backPath } from "@/lib/stripe-settle";
 import { settleMarketBidSession } from "@/lib/market-bid.server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { SITE_URL } from "@/lib/site";
@@ -29,6 +29,18 @@ export async function GET(req: Request) {
     } catch (e) {
       console.error("[stripe return] mb settle error", e instanceof Error ? e.message : e);
       return go("/mypage/notifications?mb=fail&code=CHECKING");
+    }
+  }
+  if (s.metadata?.kind === "ps" && s.metadata?.id) {
+    // 구매대행 2차 결제(0070) → 주문 내역으로
+    const back = `/order/${s.metadata.id}`;
+    try {
+      const p = await settleProxySettlement(stripe, createAdminSupabase(), s);
+      if (!p) return go("/?pay=fail&code=SESSION");
+      return go(p.status === "paid" ? `${back}?pay=ok` : `${back}?pay=fail&code=${p.code ?? "FAIL"}`);
+    } catch (e) {
+      console.error("[stripe return] ps settle error", e instanceof Error ? e.message : e);
+      return go(`${back}?pay=fail&code=CHECKING`);
     }
   }
   const kind = s.metadata?.kind as PayKind | undefined;

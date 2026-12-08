@@ -50,12 +50,13 @@ describe("customs tiers (사줘 역산)", () => {
 });
 
 describe("proxy order total (SAZO식 카트 합산)", () => {
-  it("sums converted items, charges intl shipping once, fee 10% floored", () => {
+  it("sums converted items; KR viewer + JP items = 1st payment only (0070 two-stage)", () => {
     const o = proxyOrderTotal([{ price: 1000, currency: "JPY" }, { price: 555, currency: "JPY" }], "KRW", 9.0);
     expect(o.subtotal).toBe(9000 + 4995);
-    expect(o.intlShipping).toBe(8000);
-    expect(o.customs).toBe(1399); // 면세 구간: floor(13995*0.1)
-    expect(o.total).toBe(13995 + 8000 + 1399);
+    expect(o.intlShipping).toBe(0);
+    expect(o.customs).toBe(0);
+    expect(o.total).toBe(13995);
+    expect(o.later).toBe(true);
     expect(o.currency).toBe("KRW");
   });
   it("same-currency items are not converted; JPY viewer uses JPY shipping", () => {

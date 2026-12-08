@@ -4,6 +4,7 @@ import { hrefWith, pageOf } from "@/components/admin/paging";
 import DetailSheet from "@/components/admin/DetailSheet";
 import OrderStatusForm, { type StatusOption } from "@/components/admin/OrderStatusForm";
 import AgencyRecordForm from "@/components/admin/AgencyRecordForm";
+import SettleBillForm from "@/components/admin/SettleBillForm";
 import AutoRefresh from "@/components/admin/AutoRefresh";
 import { agingLevel, nowMs, PROXY_STAGE } from "@/lib/admin-aging";
 import { t, type I18nKey } from "@/lib/i18n";
@@ -21,7 +22,11 @@ type Order = {
   ship_name: string; ship_address: string; created_at: string; profiles: { nickname: string } | null; proxy_requests: { count: number }[];
 };
 type Item = { id: string; status: string; updated_at: string; intl_tracking: string | null; variant_name: string | null;
-  quote_item_price: number | null; agency: string | null; agency_no: string | null; agency_account: string | null; external_items: { title: string; images: string[]; source: string; price: number } | null };
+  quote_item_price: number | null; agency: string | null; agency_no: string | null; agency_account: string | null; external_items: { title: string; images: string[]; source: string; price: number; seller_name: string | null } | null };
+type Settle = { fee_model: string; settle_status: string; settle_weight_g: number | null; settle_purchase_jpy: number | null; settle_remit_jpy: number | null;
+  settle_ship_jpy: number | null; settle_etc_jpy: number | null; settle_total_jpy: number | null; settle_note: string | null; settle_paid_krw: number | null };
+const SETTLE_COLS = "fee_model, settle_status, settle_weight_g, settle_purchase_jpy, settle_remit_jpy, settle_ship_jpy, settle_etc_jpy, settle_total_jpy, settle_note, settle_paid_krw";
+const SETTLE_LABEL: Record<string, string> = { none: "2차 청구 전", billed: "2차 결제 대기", paid: "2차 결제 완료" };
 const JP_SOURCES = ["mercari", "yahoo_auction", "yahoo_flea"];
 
 // 대행 주문(카트 결제 단위) — 페이지 넘김·URL 필터. 행의 「상세」는 오른쪽 시트(?open=)에서 항목별 상태를 바꾼다(0037)
@@ -46,7 +51,7 @@ export default async function AdminOrdersPage(props: { searchParams: Promise<{ s
   const [refundRes, krwRes] = ids.length
     ? await Promise.all([
       supabase.from("refunds").select("proxy_order_id, amount, status").in("proxy_order_id", ids),
-      supabase.from("proxy_orders").select("id, paid_krw").in("id", ids),
+      supabase.from("proxy_orders").select("id, paid_krw, fee_model, settle_status, settle_total_jpy").in("id", ids),
     ])
     : [{ data: [], error: null }, { data: [], error: null }];
   const refunded: Record<string, { sum: number; open: number }> = {};
@@ -55,7 +60,9 @@ export default async function AdminOrdersPage(props: { searchParams: Promise<{ s
     const x = (refunded[f.proxy_order_id] ??= { sum: 0, open: 0 });
     x.sum += f.amount; if (f.status !== "done") x.open += 1;
   }
-  const paidKrw = Object.fromEntries((safeRows(krwRes) as { id: string; paid_krw: number | null }[]).map((x) => [x.id, x.paid_krw]));
+  const krwRows = safeRows(krwRes) as { id: string; paid_krw: number | null; fee_model?: string; settle_status?: string; settle_total_jpy?: number | null }[];
+  const paidKrw = Object.fromEntries(krwRows.map((x) => [x.id, x.paid_krw]));
+  const settleOf = Object.fromEntries(krwRows.filter((x) => x.fee_model === "v2").map((x) => [x.id, x]));
   const openId = sp.open && UUID.test(sp.open) ? sp.open : null;
 
   return (
@@ -81,6 +88,7 @@ export default async function AdminOrdersPage(props: { searchParams: Promise<{ s
                 {money(r.total, r.currency)}
                 <span className="a-faint block text-[11px]">상품 {money(r.subtotal, r.currency)} · 배송 {money(r.intl_shipping, r.currency)} · 수수료 {money(r.service_fee, r.currency)}</span>
                 {paidKrw[r.id] != null && <span className="a-faint block text-[11px]">청구 {money(paidKrw[r.id]!, "KRW")}</span>}
+                {settleOf[r.id] && <span className="block text-[11px]" data-settle-status><Pill tone={settleOf[r.id].settle_status === "paid" ? "green" : "amber"}>{SETTLE_LABEL[settleOf[r.id].settle_status ?? "none"]}{settleOf[r.id].settle_total_jpy ? ` ¥${Number(settleOf[r.id].settle_total_jpy).toLocaleString("ko-KR")}` : ""}</Pill></span>}
               </td>
               <td className="tnum whitespace-nowrap">
                 {refunded[r.id] ? <>
@@ -106,11 +114,11 @@ export default async function AdminOrdersPage(props: { searchParams: Promise<{ s
 async function OrderSheet({ id, closeHref }: { id: string; closeHref: string }) {
   const supabase = await createServerSupabase();
   const [orderRes, itemRes, transRes] = await Promise.all([
-    supabase.from("proxy_orders").select("id, code, status, currency, total, created_at, profiles!proxy_orders_user_id_fkey(nickname)").eq("id", id).maybeSingle(),
-    supabase.from("proxy_requests").select("id, status, updated_at, intl_tracking, variant_name, quote_item_price, agency, agency_no, agency_account, external_items(title, images, source, price)").eq("order_id", id).order("created_at"),
+    supabase.from("proxy_orders").select(`id, code, status, currency, total, created_at, ${SETTLE_COLS}, profiles!proxy_orders_user_id_fkey(nickname)`).eq("id", id).maybeSingle(),
+    supabase.from("proxy_requests").select("id, status, updated_at, intl_tracking, variant_name, quote_item_price, agency, agency_no, agency_account, external_items(title, images, source, price, seller_name)").eq("order_id", id).order("created_at"),
     supabase.from("admin_order_transitions").select("from_status, to_status, kind"),
   ]);
-  const o = orderRes.data as unknown as { id: string; code: string | null; status: string; currency: string; total: number; created_at: string; profiles: { nickname: string } | null } | null;
+  const o = orderRes.data as unknown as ({ id: string; code: string | null; status: string; currency: string; total: number; created_at: string; profiles: { nickname: string } | null } & Settle) | null;
   const items = (itemRes.data ?? []) as unknown as Item[];
   const transitions = safeRows(transRes) as { from_status: string; to_status: string; kind: "forward" | "correct" }[];
   const actRes = items.length
@@ -128,6 +136,7 @@ async function OrderSheet({ id, closeHref }: { id: string; closeHref: string }) 
       <div className="mb-3 flex items-center gap-2"><Pill tone={ORDER_META[o.status]?.tone}>{ORDER_META[o.status]?.label ?? o.status}</Pill>
         {o.status !== "paid" && <span className="a-muted text-[12px]">결제 완료 주문만 항목 상태를 바꿀 수 있어요</span>}</div>
       {o.status === "paid" && items.some((i) => JP_SOURCES.includes(i.external_items?.source ?? "") && i.status === "paid") && <JpBuyWarning />}
+      {o.fee_model === "v2" && o.status === "paid" && <SettleSection o={o} items={items} />}
       {tableMissing(transRes.error) && <p className="a-muted mb-3 rounded-md bg-[var(--a-hover)] p-2 text-[12px]">0037 마이그레이션이 아직 적용되지 않아 상태 변경이 꺼져 있어요.</p>}
       <ul className="flex flex-col gap-3">
         {items.map((it) => {
@@ -173,5 +182,26 @@ async function OrderSheet({ id, closeHref }: { id: string; closeHref: string }) 
         </ul>
       ) : <p className="a-faint text-[12px]">기록이 없어요.</p>}
     </DetailSheet>
+  );
+}
+
+// 2차 청구(0070, 한국 고객의 일본 마켓 주문). 2차 결제 전에는 DB 가 국제 발송·송장·대행사 2차결제 기록을 거절한다
+function SettleSection({ o, items }: { o: { id: string } & Settle; items: Item[] }) {
+  const live = items.filter((i) => i.status !== "cancelled");
+  const ready = live.length > 0 && live.every((i) => i.status === "center_received");
+  return (
+    <div className="mb-3" data-settle-section>
+      <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[12px]">
+        <Pill tone={o.settle_status === "paid" ? "green" : "amber"}>{SETTLE_LABEL[o.settle_status] ?? o.settle_status}</Pill>
+        {o.settle_total_jpy != null && <span className="tnum">¥{o.settle_total_jpy.toLocaleString("ko-KR")}{o.settle_weight_g ? ` · ${o.settle_weight_g}g` : ""}</span>}
+        {o.settle_paid_krw != null && <span className="a-muted tnum">결제 {money(o.settle_paid_krw, "KRW")}</span>}
+        {o.settle_status !== "paid" && <span className="a-muted">2차 결제 전에는 국제 발송·송장 입력이 막혀요</span>}
+      </div>
+      {o.settle_status !== "paid" && (
+        <SettleBillForm orderId={o.id} ready={ready}
+          items={live.map((i) => ({ price: i.quote_item_price ?? i.external_items?.price ?? 0, source: i.external_items?.source, seller: i.external_items?.seller_name }))}
+          init={{ weight: o.settle_weight_g, purchase: o.settle_purchase_jpy, remit: o.settle_remit_jpy, ship: o.settle_ship_jpy, etc: o.settle_etc_jpy, note: o.settle_note }} />
+      )}
+    </div>
   );
 }

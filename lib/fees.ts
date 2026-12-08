@@ -70,7 +70,9 @@ export function customsCharge(subtotal: number, intlShipping: number, currency: 
   return duty + vat + Math.floor(subtotal * CUSTOMS_RATE_ABOVE);
 }
 
-export type ProxyOrderTotal = { subtotal: number; intlShipping: number; customs: number; total: number; currency: "KRW" | "JPY" };
+// later = 2단계 주문(0070, Ren 12/08): 한국 고객(원화)이 일본 마켓 상품만 주문 → 1차는 상품가만, 국제배송비·구매대행료·송금 수수료는
+// 일본 센터 입고·무게 측정 뒤 2차 결제(lib/proxy-fees.ts). DB create_proxy_order 의 fee_model 'v2' 판정과 같은 규칙
+export type ProxyOrderTotal = { subtotal: number; intlShipping: number; customs: number; total: number; currency: "KRW" | "JPY"; later?: boolean };
 
 // 카트 합산 — 항목별 환산 round 합 → 배송비 주문당 1회 → 통관·관세
 export function proxyOrderTotal(
@@ -78,6 +80,7 @@ export function proxyOrderTotal(
 ): ProxyOrderTotal {
   const subtotal = items.reduce((s, i) => s + (i.currency === viewer ? i.price : convertPrice(i.price, i.currency, rate)), 0);
   if (items.length === 0) return { subtotal: 0, intlShipping: 0, customs: 0, total: 0, currency: viewer };
+  if (viewer === "KRW" && items.every((i) => i.currency === "JPY")) return { subtotal, intlShipping: 0, customs: 0, total: subtotal, currency: viewer, later: true };
   const intlShipping = viewer === "JPY" ? PROXY_SHIPPING_ESTIMATE_JPY : PROXY_SHIPPING_ESTIMATE_KRW;
   const customs = customsCharge(subtotal, intlShipping, viewer);
   return { subtotal, intlShipping, customs, total: subtotal + intlShipping + customs, currency: viewer };

@@ -19,13 +19,20 @@ export default function OrderSummary({ lang, totals, cta }: {
     <section aria-label={t(lang, "order.summary")} className="card flex flex-col gap-1.5 p-4">
       <h2 className="mb-1 text-[15px] font-extrabold text-ink">{t(lang, "order.summary")}</h2>
       <Line k={t(lang, "order.subtotal")} v={f(totals.subtotal)} />
-      <Line k={t(lang, "order.intlShipping")} v={f(totals.intlShipping)} />
-      <Line k={t(lang, "order.customsLine")} v={f(totals.customs)} />
+      {totals.later ? (
+        // 2단계 주문(0070): 국제배송비·수수료는 일본 센터 입고 뒤 2차 결제
+        <Line k={t(lang, "ts.laterLine")} v={t(lang, "ts.laterValue")} />
+      ) : <>
+        <Line k={t(lang, "order.intlShipping")} v={f(totals.intlShipping)} />
+        <Line k={t(lang, "order.customsLine")} v={f(totals.customs)} />
+      </>}
       <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-tomo-navy/10 pt-2.5">
-        <span className="text-[13px] font-bold text-ink">{t(lang, "order.total")}</span>
+        <span className="text-[13px] font-bold text-ink">{t(lang, totals.later ? "ts.firstPay" : "order.total")}</span>
         <span className="tnum text-[17px] font-extrabold text-tomo-navy">{f(totals.total)}</span>
       </div>
-      <p className="text-right text-[11px] text-ink-soft">{t(lang, "order.noExtra")}<CostInfo lang={lang} /></p>
+      {totals.later
+        ? <p className="text-[11px] leading-relaxed text-ink-soft" data-two-stage>{t(lang, "ts.note")}<CostInfo lang={lang} later /></p>
+        : <p className="text-right text-[11px] text-ink-soft">{t(lang, "order.noExtra")}<CostInfo lang={lang} /></p>}
       {cta && (cta.href ? (
         <Link href={cta.href} aria-disabled={cta.disabled} className={`btn mt-2 block bg-tomo-coral-deep py-3 text-center text-sm text-white ${cta.disabled ? "pointer-events-none opacity-45" : ""}`}>{cta.label}</Link>
       ) : (

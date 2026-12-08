@@ -11,7 +11,8 @@ import { NODES, GREETING } from "./support-tree";
 import { HELP_C } from "./help-faq";
 import { GUIDE_C } from "./guide-content";
 import { REFUND_KO, REFUND_JA } from "./refund-policy";
-import { PLATFORM_FEE_RATE, CUSTOMS_FREE_LIMIT, CUSTOMS_RATE_BELOW, CUSTOMS_RATE_ABOVE, DUTY_RATE, VAT_RATE, PROXY_SHIPPING_ESTIMATE_KRW, PROXY_SHIPPING_ESTIMATE_JPY } from "./fees";
+import { PURCHASE_FEE_JPY, REMIT_FEE_LOW_JPY, REMIT_FEE_HIGH_JPY, JP_REMIT_CUTOFF_JPY, jpAirFeeJpy } from "./proxy-fees";
+import { PLATFORM_FEE_RATE, CUSTOMS_FREE_LIMIT, CUSTOMS_RATE_BELOW, CUSTOMS_RATE_ABOVE, DUTY_RATE, VAT_RATE, PROXY_SHIPPING_ESTIMATE_JPY } from "./fees";
 import { company, fillCompany } from "./company";
 import { TX_STATUS, PROXY_STATUS } from "./notifications";
 import { formatPrice, type Currency } from "./currency";
@@ -54,7 +55,8 @@ export function buildKnowledge(lang: Lang): string {
   out.push("## 수수료·요율(코드 상수)",
     `판매 수수료(직거래 판매자 정산 시 차감): 판매가의 ${pct(PLATFORM_FEE_RATE)}`,
     `통관·관세: 면세 한도 이하(KRW ${CUSTOMS_FREE_LIMIT.KRW.toLocaleString("ko-KR")}원 / JPY ${CUSTOMS_FREE_LIMIT.JPY.toLocaleString("ko-KR")}엔)면 상품 소계의 ${pct(CUSTOMS_RATE_BELOW)}, 초과면 관세(KR ${pct(DUTY_RATE.KRW)}) + 부가세·소비세 ${pct(VAT_RATE)} + 소계의 ${pct(CUSTOMS_RATE_ABOVE)}`,
-    `구매대행 국제 배송비 예상(주문당 1회): ${PROXY_SHIPPING_ESTIMATE_KRW.toLocaleString("ko-KR")}원 / ${PROXY_SHIPPING_ESTIMATE_JPY.toLocaleString("ko-KR")}엔`);
+    `일본 고객의 한국 마켓 구매대행: 국제 배송비 주문당 ${PROXY_SHIPPING_ESTIMATE_JPY.toLocaleString("ko-KR")}엔 + 통관·관세, 주문 때 1회 결제`,
+    `한국 고객의 일본 마켓 구매대행(2단계): 1차 주문 때 상품 가격만. 2차 일본 센터 입고·무게 측정 뒤 구매대행 수수료 상품당 ${PURCHASE_FEE_JPY}엔 + 송금 수수료 상품마다 ${REMIT_FEE_LOW_JPY}엔(상품 금액 ${JP_REMIT_CUTOFF_JPY.toLocaleString("ko-KR")}엔 이상 ${REMIT_FEE_HIGH_JPY}엔) + 국제배송비(실제 무게 구간 요금, 예 ${[500, 1000, 2000].map((g) => `${g / 1000}kg ${(jpAirFeeJpy(g) ?? 0).toLocaleString("ko-KR")}엔`).join(", ")}). 엔화로 안내, 결제 시점 환율로 원화 결제. 2차 결제 뒤에 발송. 통관·관세 항목 없음(면세 한도 넘는 주문은 결제 전 견적)`);
 
   out.push("## FAQ");
   const seen = new Set<string>();

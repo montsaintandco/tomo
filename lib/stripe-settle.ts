@@ -69,3 +69,37 @@ export async function settleSession(stripe: Stripe, admin: SupabaseClient, s: St
 }
 
 export const backPath = (kind: PayKind, id: string) => (kind === "tx" ? `/transactions/${id}` : `/order/${id}`);
+// 2차 결제(0070, kind ps) 확정 — 원칙은 settleSession 과 같다. 확정 조건: 우리 앱, 결제 완료, 청구 상태(billed), 이 창 id,
+// 세션 base = DB settle_total_jpy(어드민이 금액을 고치면 창 id 가 지워져 확정되지 않고 자동 환불). 이미 이 결제로 확정됐으면 그대로
+export async function settleProxySettlement(stripe: Stripe, admin: SupabaseClient, s: Stripe.Checkout.Session): Promise<{ id: string; status: SettleResult["status"]; code?: string } | null> {
+  const m = s.metadata ?? {};
+  const id = m.id;
+  if (!isOwnApp(m.app) || m.kind !== "ps" || !id) return null;
+  if (s.payment_status !== "paid") return { id, status: "unpaid", code: "UNPAID" };
+  const pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id;
+  if (!pi) return { id, status: "unpaid", code: "NO_PAYMENT_INTENT" };
+  type Row = { settle_status: string; settle_total_jpy: number | null; settle_session_id: string | null; settle_payment_intent_id: string | null };
+  const row = must(await admin.from("proxy_orders").select("settle_status, settle_total_jpy, settle_session_id, settle_payment_intent_id").eq("id", id).maybeSingle(), "proxy_orders settle read") as Row | null;
+  if (!row) { console.error("[stripe settle ps] row not found — 환불하지 않음", { pi, id }); return { id, status: "ignored", code: "NOT_FOUND" }; }
+  if (row.settle_payment_intent_id === pi && row.settle_status === "paid") return { id, status: "paid" };
+  const intent = await stripe.paymentIntents.retrieve(pi, { expand: ["latest_charge"] });
+  const charge = intent.latest_charge && typeof intent.latest_charge === "object" ? intent.latest_charge : null;
+  if ((charge?.amount_refunded ?? 0) > 0) return { id, status: "refunded", code: "ALREADY_REFUNDED" };
+  const refund = async (code: string) => {
+    try {
+      await stripe.refunds.create({ payment_intent: pi, reason: "duplicate", metadata: { kind: "ps", id, app: APP_TAG } }, { idempotencyKey: `auto_${pi}` });
+    } catch (e) {
+      const c = (e as { code?: string })?.code;
+      if (c !== "charge_already_refunded") throw new Error(`auto refund failed ${pi} (${code}): ${e instanceof Error ? e.message : c}`);
+    }
+    console.error("[stripe settle ps] 확정 불가 → 자동 전액 환불", { pi, id, code });
+    return { id, status: "refunded" as const, code };
+  };
+  if (row.settle_status !== "billed") return refund("NOT_BILLED");
+  if (row.settle_session_id !== s.id) return refund("STALE_SESSION");
+  if (String(row.settle_total_jpy) !== m.base || m.cur !== "JPY" || s.currency !== "krw") return refund("AMOUNT_CHANGED");
+  const d = must(await admin.rpc("mark_proxy_settlement_paid", { p_order_id: id, p_session_id: s.id, p_payment_intent_id: pi, p_paid_krw: s.amount_total }), "mark_proxy_settlement_paid") as { settle_status?: string; settle_payment_intent_id?: string } | null;
+  if (!d) throw new Error("ps confirm returned no row");
+  if (d.settle_payment_intent_id !== pi || d.settle_status !== "paid") return refund("LOST_RACE");
+  return { id, status: "paid" };
+}

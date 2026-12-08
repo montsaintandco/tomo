@@ -14,9 +14,13 @@ describe("상세 총액 = 주문서 합계", () => {
     expect(proxyDetailTotal({ price, currency }, viewer, rate)).toEqual(proxyOrderTotal([cartRow], viewer, rate));
   });
   it("대행 합계 = 소계 + 국제배송비 + 통관·관세", () => {
-    const r = proxyDetailTotal({ price: 2100, currency: "JPY" }, "KRW", 9.1);
+    const r = proxyDetailTotal({ price: 18900, currency: "KRW" }, "JPY", 0.1);   // 일본 고객(옛 정액)
     expect(r.total).toBe(r.subtotal + r.intlShipping + r.customs);
-    expect(r.intlShipping).toBe(8000);
+    expect(r.intlShipping).toBe(900);
+  });
+  it("한국 고객 일본 상품 = 1차 상품가만(2단계, 0070)", () => {
+    const r = proxyDetailTotal({ price: 2100, currency: "JPY" }, "KRW", 9.1);
+    expect(r).toMatchObject({ total: r.subtotal, intlShipping: 0, customs: 0, later: true });
   });
   it.each([[30000, "KRW"], [4500, "JPY"]] as const)("직거래 %s %s = 결제 base(상품가 + directShippingFee)", (price, cur) => {
     const d = directDetailTotal(price, cur, true);

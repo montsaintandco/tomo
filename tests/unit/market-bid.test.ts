@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { marketBidAmount, minCapJpy, bidFacts, MB_ERRORS, mbErrorKey } from "@/lib/market-bid";
-import { proxyOrderTotal } from "@/lib/fees";
+import { customsCharge, PROXY_SHIPPING_ESTIMATE_KRW } from "@/lib/fees";
 import { mercariAuctionInfo } from "@/lib/market/mercari";
 import { settleMarketBidSession, captureAuth, releaseAuth } from "@/lib/market-bid.server";
 import { APP_TAG, createSession } from "@/lib/stripe";
@@ -16,11 +16,12 @@ const sql49 = readFileSync("supabase/migrations/0049_auction_pay_expire_notify.s
 const sql50 = readFileSync("supabase/migrations/0050_market_bids.sql", "utf8");
 
 describe("결제액 계산 = 대행 주문 규칙", () => {
-  it("상한가 기준 금액이 장바구니 주문(proxyOrderTotal)과 같다", () => {
+  // 입찰 대행(꺼짐)은 옛 1회 결제 규칙 그대로(0070 2단계는 장바구니 주문만)
+  it("상한가 기준 금액이 옛 대행 주문 규칙(8,000원·통관 구간)과 같다", () => {
     for (const [cap, ship, rate] of [[5000, 0, 8.8615], [30000, 0, 9.1], [12345, 700, 8.7], [100, 0, 9]] as const) {
       const a = marketBidAmount(cap, ship, rate);
-      const p = proxyOrderTotal([{ price: cap + ship, currency: "JPY" }], "KRW", rate);
-      expect([a.subtotal, a.intl_shipping, a.customs, a.total]).toEqual([p.subtotal, p.intlShipping, p.customs, p.total]);
+      const sub = Math.round((cap + ship) * rate), c = customsCharge(sub, PROXY_SHIPPING_ESTIMATE_KRW, "KRW");
+      expect([a.subtotal, a.intl_shipping, a.customs, a.total]).toEqual([sub, PROXY_SHIPPING_ESTIMATE_KRW, c, sub + PROXY_SHIPPING_ESTIMATE_KRW + c]);
     }
     expect(marketBidAmount(5000, 0, 9, 300).fee).toBe(2700);
   });

@@ -508,3 +508,10 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
 - 운영 API: POST /api/ops/proxy/:id/agency, POST /api/ops/proxy-orders/:id/agency-shipment (ops). /proxy 목록에 대행 칸.
 - 어드민 대행 주문 상세: 결제 완료 일본 항목에 「대행 기록」 입력 칸(재팬비즈 기본). 경고 띠 문구 갱신(유지).
 - P0: Actions Variables 에 NEXT_PUBLIC_MARKET_AUCTION 없음(꺼짐) 확인. docs/aaa/12 결정 12 교체, 16 5.2 대체됨.
+
+### 2026-12-08 일본 마켓 구매대행 2단계 결제(0070, Ren 「요금 ㄱ」)
+- 대상: 한국 고객(원화)이 일본 마켓 상품만 담은 주문 → proxy_orders.fee_model='v2'. 그 전 주문·일본 고객 주문은 'v1'(옛 ₩8,000+통관 10%, 그대로).
+- 1차 = 상품가. 2차 = 품목당 ¥300 + 송금 상품마다 ¥180(<¥25,000)/¥250 + 국제배송비(재팬비즈 특송 원가 × 1.10, 10엔 올림) + 기타. 숫자 lib/proxy-fees.ts, 에어쉽 대조 `node scripts/check-airship-fees.mjs`.
+- 어드민 /admin/orders 상세 「2차 청구」(무게 g → 미리 채움, 고칠 수 있음) → admin_bill_proxy_settlement → 고객 알림 proxy_settle_due → /order/:id 「2차 결제하기」(/api/order/settle, kind ps, 결제 시점 JPY_KRW) → mark_proxy_settlement_paid.
+- 2차 미결제 v2 주문: 국제 발송·송장·대행사 2차결제 기록을 DB 트리거가 거절(proxy_settle_ship_guard·proxy_agency_ship_settle_guard).
+- 입찰 대행(market_bids) 주문은 옛 규칙(v1) 그대로.
