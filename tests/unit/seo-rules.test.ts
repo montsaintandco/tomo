@@ -158,7 +158,7 @@ describe("robots — AI 학습·대량 수집 봇", () => {
   const bulk = rules.find((x) => Array.isArray(x.userAgent) && x.userAgent.includes("GPTBot"))!;
   it("해외 마켓 상품 상세만 추가로 막는다", () => {
     expect(bulk.disallow).toContain("/global/");
-    expect(bulk.userAgent).toEqual(expect.arrayContaining(["GPTBot", "ClaudeBot", "GoogleOther"]));
+    expect(bulk.userAgent).toEqual(expect.arrayContaining(["GPTBot", "ClaudeBot", "GoogleOther", "meta-webindexer"]));
   });
   it("* 의 차단 목록을 그대로 물려준다(전용 그룹은 상속하지 않음)", () => {
     const star = rules.find((x) => x.userAgent === "*")!;
