@@ -22,7 +22,7 @@ import { shipDueLabel } from "@/lib/ship-due";
 type TxDetail = {
   id: string; code?: string | null; status: string; is_cross_border: boolean; meetup: boolean; center: string | null;
   buyer_id: string; seller_id: string;
-  item_price: number; intl_shipping_fee: number; platform_fee: number; currency: Currency;
+  item_price: number; intl_shipping_fee: number; domestic_ship_fee?: number | null; platform_fee: number; currency: Currency;
   customs_deposit: number; customs_actual: number | null; customs_settled_at: string | null; ship_overage: number;
   ship_weight_kg: number | null; measured_weight_kg: number | null;
   domestic_tracking: string | null; intl_tracking: string | null;
@@ -53,7 +53,7 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
 
   const { data } = await supabase.from("transactions")
     .select(`id, code, status, is_cross_border, meetup, center, buyer_id, seller_id,
-      item_price, intl_shipping_fee, platform_fee, currency, customs_deposit, customs_actual, customs_settled_at, ship_overage, ship_weight_kg, measured_weight_kg, domestic_tracking, intl_tracking, dispute_reason, dispute_resolution, ship_due_at, delivered_at,
+      item_price, intl_shipping_fee, domestic_ship_fee, platform_fee, currency, customs_deposit, customs_actual, customs_settled_at, ship_overage, ship_weight_kg, measured_weight_kg, domestic_tracking, intl_tracking, dispute_reason, dispute_resolution, ship_due_at, delivered_at,
       listings!transactions_listing_id_fkey(id, title, source_language, country, images, listing_translations(language, title)),
       buyer:profiles!transactions_buyer_id_fkey(id, nickname),
       seller:profiles!transactions_seller_id_fkey(id, nickname)`)
@@ -69,7 +69,7 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
   const isParty = role === "buyer" || role === "seller";
   const total = txChargeBase(tx);   // 0057: 통관 예치금 포함
   // 0072: 수수료는 거래에 적힌 값(수수료 0% 기간 거래는 0) — credit_sale_on_complete 와 같은 식
-  const payout = Math.max(0, tx.item_price - (tx.platform_fee ?? 0) - (tx.ship_overage ?? 0));   // 실측 무게 초과분은 판매자 정산에서 뺀다(credit_sale_on_complete)
+  const payout = Math.max(0, tx.item_price - (tx.platform_fee ?? 0) - (tx.ship_overage ?? 0) + (tx.domestic_ship_fee ?? 0));   // 0075 국내 택배비 정액은 판매자에게   // 실측 무게 초과분은 판매자 정산에서 뺀다(credit_sale_on_complete)
 
   // 취소 사유·환불(0025) — 별도 조회, 마이그레이션 전에는 비어 있음. 판매자는 환불 행을 RLS로 못 봄
   const [cancelRes, refundRes] = tx.status === "cancelled"
@@ -170,6 +170,7 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
       <div className="card mb-4 p-4 text-[13px]">
         <Row label={t(lang, "ext.item")} value={formatPrice(tx.item_price, tx.currency, lang)} />
         {tx.is_cross_border && <Row label={t(lang, "tx.intlShipping")} value={formatPrice(tx.intl_shipping_fee, tx.currency, lang)} />}
+        {tx.is_cross_border && (tx.domestic_ship_fee ?? 0) > 0 && <Row label={t(lang, role === "seller" ? "tx.domesticFeeSeller" : "tx.domesticFee")} value={formatPrice(tx.domestic_ship_fee ?? 0, tx.currency, lang)} />}
         {role !== "seller" && tx.customs_deposit > 0 && <Row label={t(lang, "customs.depositLine")} value={formatPrice(tx.customs_deposit, tx.currency, lang)} />}
         <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-tomo-navy/10 pt-2">
           <span className="font-bold text-ink">{t(lang, role === "seller" ? "tx.payout" : "tx.total")}</span>

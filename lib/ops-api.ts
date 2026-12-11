@@ -40,7 +40,7 @@ const PROXY_COLS = `id, status, center, variant_id, variant_name, quote_item_pri
   refund_amount, order_id, created_at, updated_at, agency, agency_account, agency_no, agency_item_jpy, agency_ship_jpy, agency_paid1_krw, agency_paid1_at, agency_recorded_at,
   external_items(title, title_translated, url, source, price, currency),
   customer:profiles!proxy_requests_user_id_fkey(id, nickname), proxy_orders(code, status, currency, total, paid_krw, fee_model, settle_status, settle_total_jpy)`; // 0070 2차 결제 상태(에어쉽이 발송 전 확인)
-const TX_COLS = `id, code, status, center, is_cross_border, meetup, item_price, intl_shipping_fee, platform_fee, currency, paid_krw, refund_pending,
+const TX_COLS = `id, code, status, center, is_cross_border, meetup, item_price, intl_shipping_fee, domestic_ship_fee, platform_fee, currency, paid_krw, refund_pending,
   dispute_reason, dispute_resolution, disputed_from, cancel_reason, domestic_tracking, intl_tracking, created_at, updated_at, delivered_at,
   customs_deposit, customs_actual, customs_shortfall, customs_settled_at, ship_weight_kg, measured_weight_kg, ship_overage,
   center_step:tx_center_steps!tx_center_steps_tx_id_fkey(ref, memo, done_at, due_at),

@@ -48,3 +48,25 @@ describe("0074 도착·정산 기한", () => {
     expect(NOTIF_KINDS as readonly string[]).toContain("tx_arrived");
   });
 });
+
+describe("0075 국내 택배비 정액", () => {
+  it("꺼짐(0)이면 결제 금액은 지금과 같고, 켜면 국경 간 거래에만 더한다(DB tx_charge_base 와 같은 식)", async () => {
+    const { txChargeBase } = await import("../../lib/fees");
+    const base = { item_price: 10000, intl_shipping_fee: 5000, customs_deposit: 0, is_cross_border: true };
+    expect(txChargeBase(base)).toBe(15000);
+    expect(txChargeBase({ ...base, domestic_ship_fee: 0 })).toBe(15000);
+    expect(txChargeBase({ ...base, domestic_ship_fee: 4000 })).toBe(19000);
+    expect(txChargeBase({ ...base, is_cross_border: false, domestic_ship_fee: 4000 })).toBe(10000);
+    const sql = readFileSync("supabase/migrations/0075_domestic_ship_fee.sql", "utf8");
+    expect(sql).toContain("then t.intl_shipping_fee + coalesce(t.domestic_ship_fee, 0) else 0 end");
+  });
+  it("상세 합계: 견적의 domestic_fee 를 더하고, 없으면 0", async () => {
+    const { directDetailTotal, parseQuote } = await import("../../components/detail/total");
+    const q0 = parseQuote({ intl_fee: 5000, customs_min: 150000 })!;
+    expect(directDetailTotal(10000, "KRW", true, q0).total).toBe(15000);
+    const q1 = parseQuote({ intl_fee: 5000, customs_min: 150000, domestic_fee: 4000 })!;
+    const t1 = directDetailTotal(10000, "KRW", true, q1);
+    expect(t1.domesticShipping).toBe(4000);
+    expect(t1.total).toBe(19000);
+  });
+});

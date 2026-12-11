@@ -48,6 +48,7 @@ export function DirectTotalBox({ lang, totals, viewerCurrency, rate, toJapan }: 
     <section aria-label={t(lang, "detail.directTotalTitle")} className="rounded-card border border-tomo-navy/10 p-3.5 text-[13px]">
       <Line k={t(lang, "detail.itemPrice")} v={f(totals.item)} />
       <Line k={t(lang, "order.intlShipping")} v={f(totals.intlShipping)} />
+      {(totals.domesticShipping ?? 0) > 0 && <Line k={t(lang, "tx.domesticFee")} v={f(totals.domesticShipping ?? 0)} />}
       {totals.customsDeposit > 0 && <Line k={t(lang, "customs.depositLine")} v={f(totals.customsDeposit)} />}
       <div className="mt-1.5 flex items-baseline justify-between gap-3 border-t border-tomo-navy/10 pt-2">
         <span className="font-bold text-ink">{t(lang, "detail.directTotalTitle")}</span>

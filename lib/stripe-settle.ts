@@ -23,10 +23,10 @@ export async function settleSession(stripe: Stripe, admin: SupabaseClient, s: St
   if (!pi) return { kind, id, status: "unpaid", code: "NO_PAYMENT_INTENT" };
   const table = kind === "tx" ? "transactions" : "proxy_orders";
   const cols = kind === "tx"
-    ? "status, currency, item_price, intl_shipping_fee, customs_deposit, is_cross_border, stripe_payment_intent_id, stripe_session_id"
+    ? "status, currency, item_price, intl_shipping_fee, customs_deposit, domestic_ship_fee, is_cross_border, stripe_payment_intent_id, stripe_session_id"
     : "status, currency, total, stripe_payment_intent_id, stripe_session_id";
 
-  type Row = { status: string; currency: string; item_price?: number; intl_shipping_fee?: number; customs_deposit?: number | null; is_cross_border?: boolean; total?: number; stripe_payment_intent_id: string | null; stripe_session_id: string | null };
+  type Row = { status: string; currency: string; item_price?: number; intl_shipping_fee?: number; customs_deposit?: number | null; domestic_ship_fee?: number | null; is_cross_border?: boolean; total?: number; stripe_payment_intent_id: string | null; stripe_session_id: string | null };
   const row = must(await admin.from(table).select(cols).eq("id", id).maybeSingle(), `${table} read`) as Row | null;
   if (!row) { console.error("[stripe settle] row not found — 환불하지 않음", { pi, kind, id }); return { kind, id, status: "ignored", code: "NOT_FOUND" }; }
   if (row.stripe_payment_intent_id === pi && row.status !== "pending_payment") return { kind, id, status: "paid" }; // 이 결제로 이미 확정(재진입)
@@ -49,7 +49,7 @@ export async function settleSession(stripe: Stripe, admin: SupabaseClient, s: St
 
   if (row.status !== "pending_payment") return refund("NOT_PENDING");
   if (row.stripe_session_id !== s.id) return refund("STALE_SESSION");
-  const base = kind === "tx" ? txChargeBase({ item_price: row.item_price!, intl_shipping_fee: row.intl_shipping_fee!, is_cross_border: !!row.is_cross_border, customs_deposit: row.customs_deposit }) : row.total!;
+  const base = kind === "tx" ? txChargeBase({ item_price: row.item_price!, intl_shipping_fee: row.intl_shipping_fee!, is_cross_border: !!row.is_cross_border, customs_deposit: row.customs_deposit, domestic_ship_fee: row.domestic_ship_fee }) : row.total!;
   if (String(base) !== m.base || row.currency !== m.cur || s.currency !== "krw") return refund("AMOUNT_CHANGED");
 
   const done = kind === "tx"

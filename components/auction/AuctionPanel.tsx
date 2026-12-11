@@ -240,6 +240,9 @@ export default function AuctionPanel({ initial, lang, listingStatus, foreign, co
           {/* 예상 결제액 — 결제와 같은 표(0057 listing_quote: 한국 상품 무게 구간·통관 예치금, 일본 상품 900엔) */}
           <div className="mt-3 rounded-card border border-tomo-navy/10 p-3 text-[13px]">
             <div className="flex justify-between gap-3"><span className="text-ink-soft">{t(lang, "auction.estItem")}</span><span className="tnum">{f(total.item)}</span></div>
+            {(total.domesticShipping ?? 0) > 0 && (
+              <div className="flex justify-between gap-3"><span className="text-ink-soft">{t(lang, "tx.domesticFee")}</span><span className="tnum">{f(total.domesticShipping ?? 0)}</span></div>
+            )}
             {total.intlShipping > 0 && (
               <div className="flex justify-between gap-3"><span className="text-ink-soft">{t(lang, "order.intlShipping")}</span><span className="tnum">{f(total.intlShipping)}</span></div>
             )}            {total.customsDeposit > 0 && (

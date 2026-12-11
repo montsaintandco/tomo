@@ -515,3 +515,15 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
 - 어드민 /admin/orders 상세 「2차 청구」(무게 g → 미리 채움, 고칠 수 있음) → admin_bill_proxy_settlement → 고객 알림 proxy_settle_due → /order/:id 「2차 결제하기」(/api/order/settle, kind ps, 결제 시점 JPY_KRW) → mark_proxy_settlement_paid.
 - 2차 미결제 v2 주문: 국제 발송·송장·대행사 2차결제 기록을 DB 트리거가 거절(proxy_settle_ship_guard·proxy_agency_ship_settle_guard).
 - 입찰 대행(market_bids) 주문은 옛 규칙(v1) 그대로.
+
+### 2026-12-11 판매자 조건 T1 3~5단계 (seller-terms-plan 3·4·5번, Ren 12/11 「S 추천」)
+- 3단계(0073, 9bf8a10): 한국 센터 국경 간 거래 발송 마감 = 결제일(KST) + 3일 23:59(`transactions.ship_due_at`). 센터 발송은 송장 필수(영숫자 8자 이상). 마감 24시간 전 판매자 알림, 마감 지나면 `system_cancel_unshipped`(거래 취소·상품 판매 중+숨김·전액 환불 행). 판매자는 내 상품 「다시 보이기」로 연다. 해외 판매 「발송까지 4~7일」 금지(트리거가 2~3일로).
+  - `/api/cron/tx-jobs`(pg_cron `tomo_tx_jobs` 5분): 대기 거래 환불(2분 지난 pending)을 Stripe 로 실행, 실패는 /admin/refunds 대기열. 판매자 메일(tx_paid·tx_ship_due_soon·tx_ship_cancelled, 24시간 안 알림만).
+  - 메일 켜기: Coolify `tomo-image` env `RESEND_API_KEY`(Supabase Auth SMTP 와 같은 Resend 계정 키) 추가 후 재시작. 시험은 `MAIL_TEST_TO=내부 주소` 를 같이 넣으면 모든 메일이 그 주소로만 간다. 키가 없으면 메일은 안 나가고 표시도 안 남는다.
+- 4단계(0074, c763945): 한국 센터 거래 delivered 3일 뒤 자동 확정(그 밖 7일). 도착 입력 = 어드민 거래 화면 「도착 입력」 또는 운영 API `POST /api/ops/trades/:id/delivered {at?}`(money). 구매자 알림 tx_arrived·거래 화면 신고 기한.
+  - `kr_holidays`(2026·2027, 우주항공청 월력요항) · `add_business_days`. 2028년 공휴일은 2027년 6월 월력요항 발표 뒤 표에 넣는다.
+  - `cron_payouts`(pg_cron `tomo_payouts` 매시 2분): 영업일 10시대(KST)에 KRW 계좌가 있고 신청 중이 없는 판매자 잔액 전액 자동 출금 신청(`payouts.auto`, `due_at` = 신청 안 된 가장 이른 판매 적립 + 3영업일). 수동 신청도 due_at. 기한 넘기면 `payout.overdue` 이벤트(에어쉽 결정 대기함, 에어쉽 96ca5c03 이름 추가). 이체·sent 처리는 운영자.
+  - 한국 판매자가 해외 판매를 켤 때 KRW 출금 계좌 없으면 등록 거절(`payout account required` → 판매 폼 문구).
+- 5단계(0075): 국내 택배비 정액 칸·계산. **꺼져 있다**(`intl_ship_settings.domestic_fee_krw` = null → 0, 화면·결제 금액 변화 없음).
+  - 켜기(CarryToJ 금액 확정 뒤 SQL 한 줄): `update intl_ship_settings set domestic_fee_krw = 4000, updated_at = now() where route = 'KR_JP';` → 새로 만드는 한국→일본 국경 간 거래부터 `transactions.domestic_ship_fee` 에 찍혀 결제(tx_charge_base)·전액 환불·판매자 정산(+정액)에 들어간다. 상세 합계·경매 예상액·거래 화면에 「국내 택배비」 줄이 보인다(목록 카드·JSON-LD 가격은 상품가 그대로, 국제배송비와 같은 취급). 끄기 = null.
+- 리허설: docs/aaa/22·23·24-rehearsal-007x.sql(운영 DB, raise 로 롤백).

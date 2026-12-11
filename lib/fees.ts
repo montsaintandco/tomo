@@ -57,8 +57,9 @@ export function customsDeposit(price: number, minPrice: number | null | undefine
 }
 
 /** 결제 합계 = 상품가 + 국제배송비(국경 간) + 통관 예치금 — DB tx_charge_base(0057)와 같다 */
-export function txChargeBase(t: { item_price: number; intl_shipping_fee: number; is_cross_border: boolean; customs_deposit?: number | null }): number {
-  return t.item_price + (t.is_cross_border ? t.intl_shipping_fee : 0) + (t.customs_deposit ?? 0);
+export function txChargeBase(t: { item_price: number; intl_shipping_fee: number; is_cross_border: boolean; customs_deposit?: number | null; domestic_ship_fee?: number | null }): number {
+  // 0075: 국내 택배비 정액(꺼져 있으면 0) — DB tx_charge_base 와 같은 식
+  return t.item_price + (t.is_cross_border ? t.intl_shipping_fee + (t.domestic_ship_fee ?? 0) : 0) + (t.customs_deposit ?? 0);
 }
 
 export function customsCharge(subtotal: number, intlShipping: number, currency: "KRW" | "JPY"): number {
