@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { pageMeta, directFeeText } from "@/lib/seo";
+import { pageMeta } from "@/lib/seo";
+import { getFeePromo, feeTextWithPromo } from "@/lib/fee-promo";
 import { fillCompany } from "@/lib/company";
 import { getRequestLang } from "@/lib/locale";
 import { t } from "@/lib/i18n";
@@ -70,7 +71,7 @@ export default async function AboutPage() {
           ))}
         </dl>
         <p className="mt-2 text-[13px] font-bold text-tomo-navy">{c.feeNote}</p>
-        <p className="mt-3 text-sm leading-relaxed text-ink-soft">{directFeeText(lang)}</p>
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">{feeTextWithPromo(lang, await getFeePromo())}</p>
       </section>
 
       <section className="mt-10">

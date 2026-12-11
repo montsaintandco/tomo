@@ -6,15 +6,16 @@ import { loadItem } from "@/lib/market/item";
 import { SOURCE_CURRENCY } from "@/lib/market/types";
 import { t, type Lang } from "@/lib/i18n";
 import SellForm, { type SellPrefill } from "@/components/SellForm";
+import { getFeePromo, promoLastDay } from "@/lib/fee-promo";
 
 export const metadata = { title: "판매하기 · 出品する", robots: { index: false } };
 
 // 판매 수수료 0% 기간(0064 fee_promo). 표시 전용 — 켜져 있고 기간 안일 때만 띠를 보인다. 실제 수수료 계산은 바뀌지 않는다
 async function feePromoEnd(supabase: Awaited<ReturnType<typeof createServerSupabase>>, lang: Lang): Promise<string | null> {
-  const { data } = await supabase.from("fee_promo").select("enabled, starts_at, ends_at").maybeSingle();
-  const now = Date.now();
-  if (!data?.enabled || !data.starts_at || !data.ends_at || now < Date.parse(data.starts_at) || now >= Date.parse(data.ends_at)) return null;
-  return new Date(data.ends_at).toLocaleDateString(lang === "ja" ? "ja-JP" : "ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
+  // 0072: 실제 적용. 끝 시각(ends_at)은 「그 전까지」라 마지막 날 = 끝 시각 1ms 전 한국 날짜(lib/fee-promo)
+  void supabase;
+  const p = await getFeePromo();
+  return p ? promoLastDay(p, lang) : null;
 }
 
 // ?hint= : 홈 "상대국이 찾는 것" 칩에서 제목 프리필

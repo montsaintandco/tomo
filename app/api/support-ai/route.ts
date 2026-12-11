@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import { getFeePromo, feeTextWithPromo } from "@/lib/fee-promo";
+const feePromoNote = async (lang: "ko" | "ja") => { const p = await getFeePromo(); return p ? feeTextWithPromo(lang, p) : null; };
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { allow, clientIp } from "@/lib/ratelimit";
@@ -43,7 +45,7 @@ export async function POST(req: Request) {
   try {
     const stream = await streamAnswer({
       token: process.env.AI_GATEWAY_API_KEY!.trim(), model,
-      system: buildSystemPrompt(lang, userId ? (customer ?? "(내역을 읽지 못함)") : null),
+      system: buildSystemPrompt(lang, userId ? (customer ?? "(내역을 읽지 못함)") : null, new Date(), await feePromoNote(lang)),
       turns, signal: req.signal, onDone: log,
     });
     return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });

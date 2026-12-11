@@ -10,4 +10,7 @@ export const SELLER_TERMS_I18N = {
   "addrpick.pay": ["이 주소로 결제하기", "この住所で決済へ進む"],
   "addrpick.cancel": ["닫기", "閉じる"],
   "tx.shipTo": ["배송지", "お届け先"],
+  // 2. 판매 수수료 0% 기간(0072, 날짜는 fee_promo 값)
+  "fee.promoNote": ["{end}까지 판매 수수료 0%예요(이 기간에 결제한 거래, 그 뒤에는 아래 규칙).", "{end}まで販売手数料0%です（期間中に決済された取引。その後は下記のとおり）。"],
+  "tx.feeZero": ["판매 수수료 0% 기간 거래라 수수료가 없어요", "販売手数料0%期間の取引のため手数料はかかりません"],
 } as const satisfies Record<string, readonly [string, string]>;

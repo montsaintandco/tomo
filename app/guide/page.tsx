@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { jsonLd } from "@/lib/json-ld";
+import { getFeePromo, withFeePromo } from "@/lib/fee-promo";
 import { pageMeta } from "@/lib/seo";
 import { getRequestLang } from "@/lib/locale";
 import { t, type Lang } from "@/lib/i18n";
@@ -18,7 +19,7 @@ export async function generateMetadata() {
 
 export default async function GuidePage() {
   const lang = await getRequestLang();
-  const c = C[lang];
+  const c = { ...C[lang], faq: withFeePromo(lang, C[lang].faq, await getFeePromo()) };   // 0072 수수료 0% 기간 문장
   const faqLd = {
     "@context": "https://schema.org", "@type": "FAQPage",
     mainEntity: c.faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),

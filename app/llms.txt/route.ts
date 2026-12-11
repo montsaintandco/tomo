@@ -3,7 +3,7 @@ import { company } from "@/lib/company";
 import { CUSTOMS_FREE_LIMIT, CUSTOMS_RATE_ABOVE, CUSTOMS_RATE_BELOW, PROXY_SHIPPING_ESTIMATE_JPY } from "@/lib/fees";
 import { PURCHASE_FEE_JPY, REMIT_FEE_LOW_JPY, REMIT_FEE_HIGH_JPY, JP_REMIT_CUTOFF_JPY, jpAirFeeJpy } from "@/lib/proxy-fees";
 import { t } from "@/lib/i18n";
-import { directFeeText } from "@/lib/seo";
+import { getFeePromo, feeTextWithPromo } from "@/lib/fee-promo";
 import { auctionEnabled } from "@/lib/auction";
 import { marketBidEnabled } from "@/lib/market-bid";
 
@@ -29,11 +29,12 @@ const MARKET_BID_SECTION = `## Mercari auction bidding (메루카리 경매 입�
 
 `;
 // llms.txt — AI 검색 엔진용 서비스 요약. 사실만, 화면(/guide·/help·/about)과 같은 수치·문장. 숫자는 lib/fees 상수, 사업자 정보는 env가 있을 때만
-export const revalidate = 86400;
+export const revalidate = 3600;   // 0072 수수료 0% 기간 문장이 fee_promo 를 따라가게(1시간)
 
 const pct = (r: number) => `${Math.round(r * 100)}%`;
 
-export function GET() {
+export async function GET() {
+  const promo = await getFeePromo();
   const op = company.name
     ? `- 운영사 / 運営会社: ${company.name}${company.bizNo ? ` (사업자등록번호 ${company.bizNo})` : ""}${company.address ? `, ${company.address}` : ""}${company.email ? `, ${company.email}` : ""}\n- ${company.name}는 구매대행 서비스 에어쉽(AirShip, https://airship.click)도 운영한다.`
     : "";
@@ -61,10 +62,10 @@ ${op}
 - 일본 고객 국제 배송비: 주문당 1회 약 ${PROXY_SHIPPING_ESTIMATE_JPY.toLocaleString()}엔.
 - 일본 고객 통관·관세: 면세 한도(JPY ${CUSTOMS_FREE_LIMIT.JPY.toLocaleString()}) 이하면 상품가의 ${pct(CUSTOMS_RATE_BELOW)}, 초과 시 세금 + ${pct(CUSTOMS_RATE_ABOVE)}. 받을 때 추가 청구 없음.
 - 한국 고객 일본 마켓 주문은 상품 합계가 KRW ${CUSTOMS_FREE_LIMIT.KRW.toLocaleString()} 이하일 때 바로 주문, 넘으면 결제 전 견적.
-- 직거래: ${directFeeText("ko")}
+- 직거래: ${feeTextWithPromo("ko", promo)}
 - 직거래 국제 배송비: 한국 → 일본은 판매자가 고른 포장 후 무게 구간 금액(예: 1kg 이하 9,260원, 부피무게 = 가로×세로×높이 cm ÷ 6000 중 큰 값), 일본 → 한국은 900엔. 센터 실측이 더 무거우면 차액은 판매자 정산에서 뺀다(구매자 추가 청구 없음).
 - 통관 예치금: 한국 → 일본 직거래에서 상품가 16,666엔 이상이면 상품가의 10%를 결제에 포함하고, 실제 세금과 정산해 남으면 환불한다(모자라도 추가 청구 없음). 판매자 정산·수수료에는 넣지 않는다.
-- 直接取引 (日本語): ${directFeeText("ja")}
+- 直接取引 (日本語): ${feeTextWithPromo("ja", promo)}
 - 환율은 결제 시점 기준.
 
 ${auctionEnabled() ? AUCTION_SECTION : ""}${marketBidEnabled() ? MARKET_BID_SECTION : ""}## Shipping

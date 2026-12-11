@@ -2,7 +2,7 @@ import { orderLabel } from "@/lib/order-code";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getViewer, displayTitle } from "@/lib/listings";
 import { formatPrice, convertPrice, type Currency } from "@/lib/currency";
-import { platformFee, sellerPayout, txChargeBase } from "@/lib/fees";
+import { txChargeBase } from "@/lib/fees";
 import { t, type Lang } from "@/lib/i18n";
 import EscrowTimeline from "@/components/EscrowTimeline";
 import TxActions from "@/components/TxActions";
@@ -67,7 +67,8 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
   const foreign = tx.currency !== viewer.currency;
   const isParty = role === "buyer" || role === "seller";
   const total = txChargeBase(tx);   // 0057: 통관 예치금 포함
-  const payout = Math.max(0, sellerPayout(tx.item_price) - (tx.ship_overage ?? 0));   // 실측 무게 초과분은 판매자 정산에서 뺀다(credit_sale_on_complete)
+  // 0072: 수수료는 거래에 적힌 값(수수료 0% 기간 거래는 0) — credit_sale_on_complete 와 같은 식
+  const payout = Math.max(0, tx.item_price - (tx.platform_fee ?? 0) - (tx.ship_overage ?? 0));   // 실측 무게 초과분은 판매자 정산에서 뺀다(credit_sale_on_complete)
 
   // 취소 사유·환불(0025) — 별도 조회, 마이그레이션 전에는 비어 있음. 판매자는 환불 행을 RLS로 못 봄
   const [cancelRes, refundRes] = tx.status === "cancelled"
@@ -171,7 +172,7 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
         </div>
         {role === "seller" && (
           <p className="mt-1 text-right text-[11px] text-ink-faint">
-            {t(lang, "tx.feeNote", { fee: formatPrice(platformFee(tx.item_price), tx.currency, lang) })}
+            {tx.platform_fee > 0 ? t(lang, "tx.feeNote", { fee: formatPrice(tx.platform_fee, tx.currency, lang) }) : t(lang, "tx.feeZero")}
           </p>
         )}
         {role === "seller" && tx.ship_overage > 0 && (

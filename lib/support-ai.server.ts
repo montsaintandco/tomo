@@ -174,13 +174,14 @@ ${VOICE[lang]}`;
 }
 
 /** customer: null = 비로그인, 문자열 = 로그인 사용자 내역 요약 */
-export function buildSystemPrompt(lang: Lang, customer: string | null, now = new Date()): string {
+// feeNote: 판매 수수료 0% 기간 문장(0072, lib/fee-promo feeTextWithPromo). 있으면 안내 문구의 10% 보다 우선
+export function buildSystemPrompt(lang: Lang, customer: string | null, now = new Date(), feeNote: string | null = null): string {
   const today = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "full" }).format(now);
   const links = Object.entries(AI_LINKS).map(([to, d]) => `${to} — ${d}`).join("\n");
   return `${personaPrompt(lang)}
 
 오늘: ${today} (한국 시간)
-
+${feeNote ? `\n지금 판매 수수료: ${feeNote}\n` : ""}
 # 답하는 법
 - 답변 언어는 ${LANG_NAME[lang]}. 고객이 다른 언어로 물으면 그 언어로 답하세요.
 - 누구냐·사람이냐고 물으면 TOMO 의 AI 상담원 ${PERSONA.name[lang]}이라고 솔직히 밝히고 사람인 척하지 마세요.

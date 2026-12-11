@@ -1,5 +1,6 @@
 import { getRequestLang } from "@/lib/locale";
 import { jsonLd } from "@/lib/json-ld";
+import { getFeePromo, withFeePromo } from "@/lib/fee-promo";
 import { pageMeta } from "@/lib/seo";
 import SupportBot from "@/components/SupportBot";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -19,7 +20,7 @@ export default async function HelpPage() {
   const company = companyFor(lang);
   const { data: auth } = await (await createServerSupabase()).auth.getUser();
   const loggedIn = !!auth.user;
-  const c = C[lang];
+  const c = { ...C[lang], faq: withFeePromo(lang, C[lang].faq, await getFeePromo()) };   // 0072 수수료 0% 기간 문장
   // FAQPage 구조화 데이터 — 화면의 Q&A와 동일 텍스트
   const faqLd = {
     "@context": "https://schema.org", "@type": "FAQPage",

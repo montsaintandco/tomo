@@ -32,7 +32,7 @@ export default async function AdminPayoutsPage(props: { searchParams: Promise<{ 
     supabase.rpc("admin_seller_liability"),
     supabase.from("seller_ledger").select("id, user_id, currency, amount, kind, memo, created_at, profiles!seller_ledger_user_id_fkey(nickname)")
       .order("created_at", { ascending: false }).limit(50),
-    supabase.from("fee_promo").select("enabled, starts_at, ends_at").maybeSingle(),   // 0064 수수료 0% 기간(표시 전용)
+    supabase.from("fee_promo").select("enabled, starts_at, ends_at").maybeSingle(),   // 0064·0072 수수료 0% 기간(실제 적용)
   ]);
   const missing = tableMissing(payRes.error) || tableMissing(liabRes.error);
   const payouts = rows(payRes as unknown as { data: Payout[] | null; error: typeof payRes.error });
@@ -62,7 +62,7 @@ export default async function AdminPayoutsPage(props: { searchParams: Promise<{ 
         })}
       </div>
 
-      <Panel className="mb-5" title="판매 수수료 0% 기간 (표시 전용)"><FeePromoForm initial={promoRes.data ?? null} /></Panel>
+      <Panel className="mb-5" title="판매 수수료 0% 기간"><FeePromoForm initial={promoRes.data ?? null} /></Panel>
 
       <FilterTabs base="/admin/payouts" param="s" options={FILTERS} current={s} />
       <Panel className="mb-5" title="출금 신청" count={payouts.length}>
