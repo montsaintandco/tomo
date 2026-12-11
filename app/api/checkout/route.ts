@@ -28,13 +28,14 @@ export async function POST(req: Request) {
 
   // intlShippingFee 는 받지 않는다(01#15) — 국제배송비는 서버 표(lib/fees.ts directShippingFee)와 DB(0035)가 정한다
   // auctionId: 낙찰 결제(0047 start_auction_transaction) — /api/auctions/[id]/pay 가 이 경로로 넘긴다
-  const { listingId, meetup, transactionId, auctionId } = await req.json().catch(() => ({}));
+  // addressId: 국경 간 택배 거래의 배송지(주소록 id, 0071). 결제창을 열기 전에 거래 사본(tx_ship_addresses)으로 붙인다
+  const { listingId, meetup, transactionId, auctionId, addressId } = await req.json().catch(() => ({}));
   if (typeof listingId !== "string" && typeof transactionId !== "string" && typeof auctionId !== "string") return apiError(rl, "pay.err.invalidListing");
   if (typeof auctionId === "string" && !auctionEnabled()) return apiError(rl, "auction.err.off", 404);
 
   const stripe = getStripe();
   if (!stripe) return apiError(rl, "pay.err.notReady", 503);
-  const { data: profile } = await supabase.from("profiles").select("language").eq("id", auth.user.id).maybeSingle();
+  const { data: profile } = await supabase.from("profiles").select("language, country").eq("id", auth.user.id).maybeSingle();
   const lang: Lang = profile?.language === "ja" ? "ja" : profile?.language === "ko" ? "ko" : rl;
 
   type Tx = { id: string; item_price: number; intl_shipping_fee: number; customs_deposit?: number | null; is_cross_border: boolean; currency: string; meetup: boolean; status: string; created_at?: string; stripe_session_id?: string | null };
@@ -56,13 +57,43 @@ export async function POST(req: Request) {
     // 거래 생성 + 예약 선점 + 수수료 계산 (DB가 소유권·경합 검증)
     // 국제배송비: 상품 통화 기준 서버 값. 국경 간 거래가 아니면 DB가 0으로 둔다.
     // 0035 적용 뒤에는 DB가 같은 값을 스스로 정한다(인자 무시 — RPC 직접 호출 변조도 막힘)
-    const { data: l } = await supabase.from("listings").select("currency").eq("id", listingId).maybeSingle();
+    const { data: l } = await supabase.from("listings").select("currency, country, cross_border_enabled").eq("id", listingId).maybeSingle();
     if (!l) return apiError(lang, "pay.err.listingGone", 409);
+    // 0071: 국경 간 택배 거래는 배송지 없이 거래(예약)를 만들지 않는다. 판정은 start_transaction 의 v_cross 와 같다
+    if (!meetup && l.cross_border_enabled && profile?.country && l.country !== profile.country) {
+      if (typeof addressId !== "string") return apiError(lang, "pay.err.needAddress", 409);
+      const { data: own } = await supabase.from("addresses").select("id").eq("id", addressId).eq("user_id", auth.user.id).maybeSingle();
+      if (!own) return apiError(lang, "pay.err.addressGone", 409);
+    }
     const { data, error } = await supabase.rpc("start_transaction", {
       p_listing_id: listingId, p_intl_shipping_fee: directShippingFee(l.currency === "JPY" ? "JPY" : "KRW"), p_meetup: !!meetup,
     });
     if (error) return rpcError(lang, error.message);
     tx = data;
+  }
+
+  // 0071: 국경 간 거래는 배송지 사본이 있어야 결제창을 연다. 새로 고르면 덮어쓴다(결제 전 변경). 낙찰 결제는 고르지 않았으면 기본 배송지
+  if (tx.is_cross_border && tx.status === "pending_payment") {
+    let pick: string | null = typeof addressId === "string" ? addressId : null;
+    if (!pick) {
+      const { data: has } = await supabase.from("tx_ship_addresses").select("tx_id").eq("tx_id", tx.id).maybeSingle();
+      if (!has) {
+        if (typeof auctionId === "string") {
+          const { data: def } = await supabase.from("addresses").select("id").eq("user_id", auth.user.id).eq("is_default", true).maybeSingle();
+          pick = def?.id ?? null;
+        }
+        if (!pick) return apiError(lang, "pay.err.needAddress", 409);
+      }
+    }
+    if (pick) {
+      const { error: aErr } = await supabase.rpc("set_tx_address", { p_tx: tx.id, p_address: pick });
+      if (aErr) {
+        // 방금 만든 거래면 예약을 풀어 둔다(다시 고르면 새 거래). 재결제·낙찰 거래는 그대로
+        if (typeof listingId === "string" && typeof transactionId !== "string")
+          await supabase.rpc("advance_transaction", { p_tx_id: tx.id, p_to: "cancelled", p_tracking: null });
+        return apiError(lang, "pay.err.addressGone", 409);
+      }
+    }
   }
 
   // 재결제: 열려 있는 결제창이 있으면 그대로 다시 연다. 새 창은 거래 생성 10분 안에만 연다

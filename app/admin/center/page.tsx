@@ -16,6 +16,7 @@ type TxRow = {
   currency: string; customs_deposit: number; customs_actual: number | null; customs_shortfall: number; customs_settled_at: string | null;
   ship_weight_kg: number | null; measured_weight_kg: number | null; ship_overage: number;
   tx_center_steps: { ref: string | null; memo: string; done_at: string | null; due_at: string } | null;
+  ship_addr: { name: string; phone: string; postal: string; address: string; note: string } | null; // 0071 구매자 배송지(운영자만)
 };
 type PrRow = {
   id: string; status: string; center: string | null; updated_at: string; order_id: string | null;
@@ -37,6 +38,7 @@ export default async function AdminCenterPage(props: { searchParams: Promise<{ q
     .select(`id, code, status, center, domestic_tracking, is_cross_border, meetup, updated_at, listings!transactions_listing_id_fkey(title),
       currency, customs_deposit, customs_actual, customs_shortfall, customs_settled_at, ship_weight_kg, measured_weight_kg, ship_overage,
       tx_center_steps!tx_center_steps_tx_id_fkey(ref, memo, done_at, due_at),
+      ship_addr:tx_ship_addresses!tx_ship_addresses_tx_id_fkey(name, phone, postal, address, note),
       buyer:profiles!transactions_buyer_id_fkey(nickname), seller:profiles!transactions_seller_id_fkey(nickname)`)
     .order("updated_at", { ascending: true }).limit(200);
   let pq = supabase.from("proxy_requests")
@@ -111,7 +113,11 @@ export default async function AdminCenterPage(props: { searchParams: Promise<{ q
                       <span className="tnum block text-[12px] font-bold">{c === "SEOUL" ? orderLabel(r.code, r.id) : r.tx_center_steps?.ref ?? orderLabel(r.code, r.id)}</span>
                       <Link href={`/transactions/${r.id}`} className="a-link block max-w-[240px] truncate">{r.listings?.title ?? "—"}</Link>
                     </td>
-                    <td className="whitespace-nowrap">{r.seller?.nickname} <span className="a-faint">→</span> {r.buyer?.nickname}</td>
+                    <td>
+                      <span className="whitespace-nowrap">{r.seller?.nickname} <span className="a-faint">→</span> {r.buyer?.nickname}</span>
+                      {r.ship_addr && <span className="a-faint block max-w-[260px] break-words text-[11px]">{r.ship_addr.name} · {r.ship_addr.phone}<br />〒{r.ship_addr.postal} {r.ship_addr.address}{r.ship_addr.note ? ` (${r.ship_addr.note})` : ""}</span>}
+                      {r.is_cross_border && !r.meetup && !r.ship_addr && r.status !== "pending_payment" && <span className="block text-[11px] font-bold text-tomo-coral-deep">배송지 없음(0071 이전 거래) — 채팅으로 확인</span>}
+                    </td>
                     <td className="tnum">{r.domestic_tracking ?? <span className="a-faint">—</span>}</td>
                     <td><Pill tone={TX_META[r.status]?.tone}>{TX_META[r.status]?.label ?? r.status}</Pill></td>
                     <td className="a-faint tnum whitespace-nowrap">{fmtDate(r.updated_at)}</td>

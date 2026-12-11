@@ -82,12 +82,15 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
   // 센터 경유 거래: 판매자 발송 안내(결제 완료 뒤)·센터 검수 기록(0054, 당사자 읽기 전용, 사진은 서명 URL)
   const viaCenter = tx.is_cross_border && !tx.meetup;
   const showGuide = viaCenter && role === "seller" && tx.status === "paid";
-  const [addrRes, insp, refRes] = await Promise.all([
+  const [addrRes, insp, refRes, shipRes] = await Promise.all([
     showGuide && tx.center ? supabase.from("center_addresses").select("recipient, postal, address, phone").eq("center", tx.center).maybeSingle() : null,
     viaCenter && !["pending_payment", "paid", "shipped"].includes(tx.status) ? loadInspections(supabase, "tx", tx.id) : [],
     // 일본 센터 = 재팬비즈 입고 예정 번호(운영자가 넣은 뒤에만 주소가 완성된다, 0057 tx_center_ref)
     showGuide && tx.center === "NARITA" ? supabase.rpc("tx_center_ref", { p_tx: tx.id }) : null,
+    // 0071 구매자 배송지 사본 — 구매자·운영자만 읽힌다(RLS). 판매자는 조회하지 않는다
+    viaCenter && role !== "seller" ? supabase.from("tx_ship_addresses").select("name, phone, postal, address").eq("tx_id", tx.id).maybeSingle() : null,
   ]);
+  const shipTo = (shipRes?.data ?? null) as { name: string; phone: string; postal: string; address: string } | null;
   const centerRef = (refRes?.data as string | null | undefined) ?? null;
   const centerAddr = (addrRes?.data ?? null) as { recipient: string; postal: string | null; address: string; phone: string | null } | null;
 
@@ -189,6 +192,13 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
         <dl className="card mb-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 p-4 text-xs text-ink-soft">
           {tx.domestic_tracking && <><dt className="font-bold text-ink">{t(lang, "tx.domesticTracking")}</dt><dd className="tnum">{tx.domestic_tracking}</dd></>}
           {tx.intl_tracking && <><dt className="font-bold text-ink">{t(lang, "tx.intlTracking")}</dt><dd className="tnum">{tx.intl_tracking}</dd></>}
+        </dl>
+      )}
+
+      {shipTo && (
+        <dl className="card mb-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 p-4 text-xs text-ink-soft">
+          <dt className="font-bold text-ink">{t(lang, "tx.shipTo")}</dt>
+          <dd className="break-words">{shipTo.name} · {shipTo.phone}<br />〒{shipTo.postal} {shipTo.address}</dd>
         </dl>
       )}
 

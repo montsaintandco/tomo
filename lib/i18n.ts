@@ -19,6 +19,7 @@ import { INSPECT_I18N } from "./i18n-port/inspect";
 import { AUCTION_I18N } from "./i18n-port/auction";
 import { MARKET_BID_I18N } from "./i18n-port/market-bid";
 import { CENTERS_I18N } from "./i18n-port/centers";
+import { SELLER_TERMS_I18N } from "./i18n-port/seller-terms";
 import { GUEST_AUTH_I18N } from "./i18n-port/guest-auth";
 import { SELL_SUPPLY_I18N } from "./i18n-port/sell-supply";
 import { TWO_STAGE_I18N } from "./i18n-port/two-stage";
@@ -45,6 +46,7 @@ const D = {
   ...AUCTION_I18N,
   ...MARKET_BID_I18N,
   ...CENTERS_I18N,
+  ...SELLER_TERMS_I18N,
   ...GUEST_AUTH_I18N,
   ...SELL_SUPPLY_I18N,
   ...TWO_STAGE_I18N,

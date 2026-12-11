@@ -12,5 +12,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (c instanceof NextResponse) return c;
   const { id } = await ctx.params;
   if (!validUuid(id)) return apiError(c.lang, "auction.err.notFound", 404);
-  return checkout(new Request(req.url, { method: "POST", headers: fwd(req), body: JSON.stringify({ auctionId: id }) }));
+  const { addressId } = await req.json().catch(() => ({}));   // 0071 국경 간 낙찰 배송지(없으면 기본 배송지)
+  return checkout(new Request(req.url, { method: "POST", headers: fwd(req), body: JSON.stringify({ auctionId: id, addressId: typeof addressId === "string" ? addressId : undefined }) }));
 }

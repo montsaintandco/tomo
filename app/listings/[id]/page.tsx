@@ -263,12 +263,12 @@ export default async function ListingDetail(props: { params: Promise<{ id: strin
                   {!free && (
                     <div className="w-[46%] shrink-0">
                       {/* 직거래 상품(특히 여행 직거래)은 만남 거래가 기본 — 선결제 에스크로로 노쇼 방지 */}
-                      <CheckoutButton listingId={l.id} lang={lang} meetup={meetupPrimary} />
+                      <CheckoutButton listingId={l.id} lang={lang} meetup={meetupPrimary} needAddress={foreign && !!l.cross_border_enabled && !meetupPrimary} />
                     </div>
                   )}
                 </div>
                 {!free && secondaryCheckout && (
-                  <div className="text-right"><CheckoutButton listingId={l.id} lang={lang} meetup={!meetupPrimary} variant="link" /></div>
+                  <div className="text-right"><CheckoutButton listingId={l.id} lang={lang} meetup={!meetupPrimary} variant="link" needAddress={foreign && !!l.cross_border_enabled && meetupPrimary} /></div>
                 )}
               </div>
             )}
