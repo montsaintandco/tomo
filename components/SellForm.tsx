@@ -70,6 +70,9 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
   const [weightOther, setWeightOther] = useState(initKg != null && !(SHIP_WEIGHT_CHOICES as readonly number[]).includes(initKg) ? String(initKg) : "");
   const [bands, setBands] = useState<{ max_kg: number; fee_krw: number }[]>([]);
   const needWeight = currency === "KRW" && crossBorder && (auction || tradeMethod !== "direct");
+  // 0073: 해외 판매(한국 상품)는 「발송까지 4~7일」 없음(결제일 + 3일 23:59 KST 마감, DB 트리거도 2~3일로 바꾼다)
+  const crossDays = currency === "KRW" && crossBorder;
+  const shipDaysEff = crossDays && shipDays === "4_7" ? "2_3" : shipDays;
   useEffect(() => {
     if (!needWeight || bands.length) return;
     createBrowserSupabase().rpc("intl_ship_bands").then(({ data }) => { if (Array.isArray(data)) setBands(data.map((b) => ({ max_kg: Number(b.max_kg), fee_krw: Number(b.fee_krw) }))); }, () => {});
@@ -153,7 +156,7 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
         body: JSON.stringify({
           title, description, price: free && !auction ? 0 : parseInt(price, 10), category, images,
           tradeMethod: auction ? "shipping" : tradeMethod, crossBorder,
-          condition, shippingPayer, shipDays, allowOffers: !free && !auction && allowOffers,
+          condition, shippingPayer, shipDays: shipDaysEff, allowOffers: !free && !auction && allowOffers,
           shipWeightKg: needWeight && weightOk ? Math.round(weightKg * 100) / 100 : null,
           ...(auction ? { saleType: "auction" } : {}),
         }),
@@ -346,11 +349,12 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
               <fieldset>
                 <legend className={`mb-1 ${LABEL}`}>{t(lang, "sell.days")}</legend>
                 <div className="flex gap-2">
-                  {SHIP_DAYS.map((d) => (
-                    <button type="button" key={d} aria-pressed={shipDays === d} className={segOn(shipDays === d)}
+                  {SHIP_DAYS.filter((d) => !(crossDays && d === "4_7")).map((d) => (
+                    <button type="button" key={d} aria-pressed={shipDaysEff === d} className={segOn(shipDaysEff === d)}
                       onClick={() => setShipDays(d)}>{t(lang, `days.${d}`)}</button>
                   ))}
                 </div>
+                {crossDays && <p className="mt-1 text-[12px] text-ink-soft">{t(lang, "sell.daysCrossNote")}</p>}
               </fieldset>
             </>
           )}

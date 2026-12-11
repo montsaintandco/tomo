@@ -50,10 +50,14 @@ export default function TxActions({
     setBusy(true); setError("");
     const { error: e } = await createBrowserSupabase().rpc(fn, args);
     setBusy(false);
-    if (e) { setError(e.message); return false; }
+    if (e) { setError(e.message === "tracking required" ? t(lang, "act.trackingRequired") : e.message); return false; }
     startTransition(() => router.refresh());   // refresh 완료까지 잠금 — 새 상태의 다음 액션이 바로 눌리게
     return true;
   }
+
+  // 0073: 국경 간 센터 발송은 송장 필수(DB 와 같은 기준 — 영숫자 8자 이상)
+  const needTracking = isCrossBorder && action?.to === "shipped_to_center";
+  const trackingOk = !needTracking || tracking.replace(/[^0-9A-Za-z]/g, "").length >= 8;
 
   const canDispute = isParty && DISPUTABLE.includes(status);
   const canResolve = role === "admin" && status === "disputed";
@@ -86,11 +90,12 @@ export default function TxActions({
               <input id="tx-tracking" value={tracking} onChange={(e) => setTracking(e.target.value)}
                 placeholder={t(lang, "act.tracking")} maxLength={100} autoComplete="off"
                 className="rounded-full bg-white px-4 py-2.5 text-base shadow-soft placeholder:text-ink-soft" />
+              {!trackingOk && tracking.trim() !== "" && <p className="text-[12px] text-tomo-rose">{t(lang, "act.trackingRequired")}</p>}
             </>
           )}
           <button onClick={() => rpc("advance_transaction", { p_tx_id: txId, p_to: action!.to, p_tracking: action!.tracking ? (tracking.trim() || null) : null })}
-            disabled={working}
-            className={`btn w-full py-3 text-sm ${
+            disabled={working || !trackingOk}
+            className={`btn w-full py-3 text-sm disabled:opacity-45 ${
               action.outline ? "border-[1.5px] border-tomo-navy bg-white text-tomo-navy" : "bg-tomo-coral-deep text-white"}`}>
             {working ? t(lang, "act.working") : action.label}
           </button>

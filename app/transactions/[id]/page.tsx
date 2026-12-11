@@ -17,6 +17,7 @@ import { rows as safeRows } from "@/lib/safe";
 import CenterShipGuide from "@/components/CenterShipGuide";
 import InspectionList from "@/components/InspectionList";
 import { loadInspections } from "@/lib/inspection";
+import { shipDueLabel } from "@/lib/ship-due";
 
 type TxDetail = {
   id: string; code?: string | null; status: string; is_cross_border: boolean; meetup: boolean; center: string | null;
@@ -25,7 +26,7 @@ type TxDetail = {
   customs_deposit: number; customs_actual: number | null; customs_settled_at: string | null; ship_overage: number;
   ship_weight_kg: number | null; measured_weight_kg: number | null;
   domestic_tracking: string | null; intl_tracking: string | null;
-  dispute_reason: string | null; dispute_resolution: string | null;
+  dispute_reason: string | null; dispute_resolution: string | null; ship_due_at?: string | null;
   listings: {
     id: string; title: string; source_language: string; country: "KR" | "JP";
     images: string[]; listing_translations: { language: string; title: string }[];
@@ -52,7 +53,7 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
 
   const { data } = await supabase.from("transactions")
     .select(`id, code, status, is_cross_border, meetup, center, buyer_id, seller_id,
-      item_price, intl_shipping_fee, platform_fee, currency, customs_deposit, customs_actual, customs_settled_at, ship_overage, ship_weight_kg, measured_weight_kg, domestic_tracking, intl_tracking, dispute_reason, dispute_resolution,
+      item_price, intl_shipping_fee, platform_fee, currency, customs_deposit, customs_actual, customs_settled_at, ship_overage, ship_weight_kg, measured_weight_kg, domestic_tracking, intl_tracking, dispute_reason, dispute_resolution, ship_due_at,
       listings!transactions_listing_id_fkey(id, title, source_language, country, images, listing_translations(language, title)),
       buyer:profiles!transactions_buyer_id_fkey(id, nickname),
       seller:profiles!transactions_seller_id_fkey(id, nickname)`)
@@ -129,6 +130,14 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
       <div className="card mb-4 p-4">
         <EscrowTimeline status={tx.status} isCrossBorder={tx.is_cross_border} meetup={tx.meetup} lang={lang} />
       </div>
+
+      {/* 0073 발송 마감(한국 센터 거래, 결제일 + 3일 23:59 KST) — 넘기면 자동 취소·환불 */}
+      {tx.status === "paid" && tx.ship_due_at && role !== "other" && (
+        <div className="mb-4 rounded-card bg-tomo-coral-deep/10 p-3.5 text-[13px] leading-relaxed text-ink">
+          <p className="font-bold text-tomo-coral-deep">{t(lang, "tx.shipDue", { due: shipDueLabel(tx.ship_due_at) })}</p>
+          {role !== "buyer" && <p className="mt-1 text-[12px] text-ink-soft">{t(lang, "tx.shipDueNote")}</p>}
+        </div>
+      )}
 
       {(tx.dispute_reason || tx.dispute_resolution) && (
         <div className="mb-4 rounded-card bg-tomo-navy/5 p-3.5 text-[13px] leading-relaxed text-ink">
