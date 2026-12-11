@@ -65,6 +65,7 @@ export async function POST(req: Request) {
   }).select("id").single();
   if (error) {
     if (/ship weight required/.test(error.message)) return apiError(reqLang(req), "sell.weightNeed", 409);
+    if (/payout account required/.test(error.message)) return apiError(reqLang(req), "sell.needPayoutAccount", 409);   // 0074
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 

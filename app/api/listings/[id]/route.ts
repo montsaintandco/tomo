@@ -61,6 +61,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     if (/price locked/.test(error.message)) return apiError(reqLang(req), PRICE_LOCK_ERR.activeTx, 409); // 0039 트리거(경합)
     if (/auction listing locked|auction in progress/.test(error.message)) return apiError(reqLang(req), "auction.err.locked", 409);
     if (/ship weight required/.test(error.message)) return apiError(reqLang(req), "sell.weightNeed", 409);
+    if (/payout account required/.test(error.message)) return apiError(reqLang(req), "sell.needPayoutAccount", 409);   // 0074
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 

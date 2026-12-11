@@ -9,7 +9,7 @@ import Link from "next/link";
 
 type Payout = {
   id: string; user_id: string; currency: string; amount: number; bank_name: string; account_number: string; account_holder: string;
-  status: PayoutStatus; admin_note: string; requested_at: string; processed_at: string | null; profiles: { nickname: string } | null;
+  status: PayoutStatus; admin_note: string; requested_at: string; processed_at: string | null; due_at: string | null; overdue_at: string | null; auto: boolean; profiles: { nickname: string } | null;
 };
 type Ledger = { id: number; user_id: string; currency: string; amount: number; kind: LedgerKind; memo: string; created_at: string; profiles: { nickname: string } | null };
 type Liability = { currency: string; balance: number; pending: number; users: number };
@@ -22,7 +22,7 @@ export default async function AdminPayoutsPage(props: { searchParams: Promise<{ 
   const supabase = await createServerSupabase();
 
   let q = supabase.from("payouts")
-    .select("id, user_id, currency, amount, bank_name, account_number, account_holder, status, admin_note, requested_at, processed_at, profiles!payouts_user_id_fkey(nickname)")
+    .select("id, user_id, currency, amount, bank_name, account_number, account_holder, status, admin_note, requested_at, processed_at, due_at, overdue_at, auto, profiles!payouts_user_id_fkey(nickname)")
     .order("requested_at", { ascending: s === "" }).limit(200);
   if (s === "") q = q.eq("status", "requested");
   else if (s !== "all") q = q.eq("status", s);
@@ -69,7 +69,8 @@ export default async function AdminPayoutsPage(props: { searchParams: Promise<{ 
         <Table head={["신청", "회원", "금액", "계좌", "상태", "메모", ""]} empty="출금 신청이 없어요">
           {payouts.map((p) => (
             <tr key={p.id}>
-              <td className="a-faint tnum whitespace-nowrap">{fmtDate(p.requested_at)}</td>
+              <td className="a-faint tnum whitespace-nowrap">{fmtDate(p.requested_at)}{p.auto && <span className="ml-1 text-[11px]">자동</span>}
+                {p.due_at && p.status === "requested" && <span className={`block text-[11px] ${p.overdue_at ? "font-bold text-[var(--a-red,#c0392b)]" : ""}`}>기한 {fmtDate(p.due_at)}{p.overdue_at ? " 넘김" : ""}</span>}</td>
               <td>{nick(p.user_id, p.profiles)}</td>
               <td className="tnum whitespace-nowrap font-semibold">{money(p.amount, p.currency)}</td>
               <td className="whitespace-nowrap text-[12px]">{p.bank_name} <span className="tnum">{p.account_number}</span> · {p.account_holder}</td>

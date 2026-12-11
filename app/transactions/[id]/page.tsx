@@ -26,7 +26,7 @@ type TxDetail = {
   customs_deposit: number; customs_actual: number | null; customs_settled_at: string | null; ship_overage: number;
   ship_weight_kg: number | null; measured_weight_kg: number | null;
   domestic_tracking: string | null; intl_tracking: string | null;
-  dispute_reason: string | null; dispute_resolution: string | null; ship_due_at?: string | null;
+  dispute_reason: string | null; dispute_resolution: string | null; ship_due_at?: string | null; delivered_at?: string | null;
   listings: {
     id: string; title: string; source_language: string; country: "KR" | "JP";
     images: string[]; listing_translations: { language: string; title: string }[];
@@ -53,7 +53,7 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
 
   const { data } = await supabase.from("transactions")
     .select(`id, code, status, is_cross_border, meetup, center, buyer_id, seller_id,
-      item_price, intl_shipping_fee, platform_fee, currency, customs_deposit, customs_actual, customs_settled_at, ship_overage, ship_weight_kg, measured_weight_kg, domestic_tracking, intl_tracking, dispute_reason, dispute_resolution, ship_due_at,
+      item_price, intl_shipping_fee, platform_fee, currency, customs_deposit, customs_actual, customs_settled_at, ship_overage, ship_weight_kg, measured_weight_kg, domestic_tracking, intl_tracking, dispute_reason, dispute_resolution, ship_due_at, delivered_at,
       listings!transactions_listing_id_fkey(id, title, source_language, country, images, listing_translations(language, title)),
       buyer:profiles!transactions_buyer_id_fkey(id, nickname),
       seller:profiles!transactions_seller_id_fkey(id, nickname)`)
@@ -136,6 +136,13 @@ export default async function TransactionPage(props: { params: Promise<{ id: str
         <div className="mb-4 rounded-card bg-tomo-coral-deep/10 p-3.5 text-[13px] leading-relaxed text-ink">
           <p className="font-bold text-tomo-coral-deep">{t(lang, "tx.shipDue", { due: shipDueLabel(tx.ship_due_at) })}</p>
           {role !== "buyer" && <p className="mt-1 text-[12px] text-ink-soft">{t(lang, "tx.shipDueNote")}</p>}
+        </div>
+      )}
+
+      {/* 0074 도착 3일 뒤 자동 확정(한국 센터 거래) — 구매자에게 신고 기한 */}
+      {tx.status === "delivered" && tx.is_cross_border && tx.center === "SEOUL" && tx.delivered_at && role !== "seller" && (
+        <div className="mb-4 rounded-card bg-tomo-navy/5 p-3.5 text-[13px] leading-relaxed text-ink">
+          {t(lang, "tx.arrivedNote", { due: shipDueLabel(new Date(new Date(tx.delivered_at).getTime() + 3 * 86_400_000).toISOString()) })}
         </div>
       )}
 

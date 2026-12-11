@@ -38,3 +38,13 @@ describe("sendMail", () => {
     expect(body.subject).toContain("seller@x.y");
   });
 });
+
+describe("0074 도착·정산 기한", () => {
+  const sql = readFileSync("supabase/migrations/0074_arrival_payout_terms.sql", "utf8");
+  it("공휴일 표에 2026·2027 평일 공휴일·대체공휴일이 있다(우주항공청 월력요항)", () => {
+    for (const d of ["2026-12-25", "2027-01-01", "2027-02-08", "2027-02-09", "2027-05-03", "2027-07-19", "2027-09-14", "2027-10-11", "2027-12-27"]) expect(sql).toContain(`'${d}'`);
+  });
+  it("도착 알림 종류를 앱이 안다", () => {
+    expect(NOTIF_KINDS as readonly string[]).toContain("tx_arrived");
+  });
+});

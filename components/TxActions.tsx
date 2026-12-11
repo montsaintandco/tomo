@@ -20,6 +20,7 @@ export default function TxActions({
   const [note, setNote] = useState("");
   const [notice, setNotice] = useState("");
   const [cancelReason, setCancelReason] = useState("");
+  const [arrivedAt, setArrivedAt] = useState("");
   const router = useRouter();
   const working = busy || isPending;
   const isParty = role === "buyer" || role === "seller";
@@ -63,6 +64,8 @@ export default function TxActions({
   const canResolve = role === "admin" && status === "disputed";
   const canAdminCancel = role === "admin" && ADMIN_CANCELABLE.includes(status);
   const canForceComplete = role === "admin" && status === "delivered";
+  // 0074 운영자 도착 입력(국경 간 국제 발송 뒤). 한국 센터 거래는 도착 3일 뒤 자동 확정
+  const canMarkArrived = role === "admin" && isCrossBorder && status === "shipped_international";
 
   // 운영자 처리(환불이 걸린 일)는 서버 라우트로 — DB 상태 변경 후 Stripe 환불, 실패하면 환불 대기열
   async function adminCall(body: Record<string, unknown>) {
@@ -78,7 +81,7 @@ export default function TxActions({
     return true;
   }
 
-  if (!action && !canDispute && !canResolve && !canAdminCancel && !canForceComplete && !notice && !error) return null;
+  if (!action && !canDispute && !canResolve && !canAdminCancel && !canForceComplete && !canMarkArrived && !notice && !error) return null;
 
   return (
     <div className="flex flex-col gap-2">
@@ -175,6 +178,22 @@ export default function TxActions({
               onClick={() => adminCall({ type: "complete", id: txId, reason: note.trim() })}
               className="btn bg-tomo-coral-deep py-2.5 text-sm text-white">
               {working ? t(lang, "act.working") : t(lang, "refund.adminComplete")}
+            </button>
+          </div>
+        </details>
+      )}
+      {canMarkArrived && (
+        <details className="rounded-card bg-tomo-navy/5 p-3">
+          <summary className="cursor-pointer text-[13px] font-bold text-tomo-navy">{t(lang, "act.markArrived")}</summary>
+          <div className="reveal mt-2 flex flex-col gap-2">
+            <label className="text-[12px] text-ink-soft">{t(lang, "act.arrivedAt")}
+              <input type="datetime-local" value={arrivedAt} onChange={(e) => setArrivedAt(e.target.value)}
+                className="mt-1 w-full rounded-full bg-white px-4 py-2.5 text-base" />
+            </label>
+            <button type="button" disabled={working}
+              onClick={() => rpc("admin_mark_delivered", { p_tx: txId, p_at: arrivedAt ? new Date(arrivedAt).toISOString() : null })}
+              className="btn bg-tomo-navy py-2.5 text-sm text-white">
+              {working ? t(lang, "act.working") : t(lang, "act.markArrived")}
             </button>
           </div>
         </details>

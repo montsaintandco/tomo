@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { t, type I18nKey, type Lang } from "@/lib/i18n";
@@ -365,6 +366,7 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
           {crossBorder && (auction || tradeMethod !== "direct") && (
             <p className="rounded-card bg-tomo-navy/5 p-3 text-[12px] leading-relaxed text-ink">
               {t(lang, "sell.crossBorderNote", { center: t(lang, currency === "KRW" ? "center.SEOUL" : "center.NARITA") })}
+              {currency === "KRW" && <> {t(lang, "sell.payoutNote")} <Link href="/mypage/payouts" className="underline underline-offset-2">{t(lang, "sell.payoutLink")}</Link></>}
             </p>
           )}
           {needWeight && !locked && (

@@ -618,6 +618,14 @@ const ROUTES: Route[] = [
         return { status: 200, body: { ...d, refund_run: refund } };
       } });
   } },
+  // 0074 도착 입력(국제 발송 뒤) — at 생략하면 지금. 한국 센터 거래는 도착 3일 뒤 자동 확정
+  { method: "POST", path: "trades/:id/delivered", need: "money", h: async (ctx, [id]) => {
+    const nf = uuidOr404(id); if (nf) return nf;
+    const at = ctx.body.at == null || ctx.body.at === "" ? null : new Date(String(ctx.body.at));
+    if (at && Number.isNaN(at.getTime())) return bad("at must be an ISO time");
+    return runOp(ctx, { action: "trades.delivered", target: id, current: statusOf(ctx.admin, "transactions", id),
+      run: async (sb) => rpcRes(await sb!.rpc("admin_mark_delivered", { p_tx: id, p_at: at ? at.toISOString() : null })) });
+  } },
   { method: "POST", path: "center/:center/:id/advance", need: "ops", h: txAdvance(true) },
   { method: "GET", path: "disputes", need: "ops", h: txList({ status: ["disputed"] }) },
   { method: "POST", path: "disputes/:id/resolve", need: "money", h: async (ctx, [id]) => {

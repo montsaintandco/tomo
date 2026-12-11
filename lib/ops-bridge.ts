@@ -13,7 +13,7 @@ export const OPS_EVENT_TYPES = ["order.paid", "order.cancel_requested", "dispute
   "center.step_due", "center.step_overdue",
   "consign.requested", "consign.closed",   // 0065 위탁 판매 신청(에어쉽 결정 대기함 카드 열기·닫기)
   "proxy.to_buy", "proxy.buy_closed",
-  "proxy.agency_due", "tx.ship_overdue"] as const;   // 0069 결제 2시간 뒤 대행 기록 없음 · 직거래 발송 기한 넘김   // 0066 일본 마켓 대행 주문 구매 필요(에어쉽 결정 대기함 카드 열기·닫기, 쇼핑월드·재팬비즈로 구매)
+  "proxy.agency_due", "tx.ship_overdue", "payout.overdue"] as const;   // 0069 결제 2시간 뒤 대행 기록 없음 · 직거래 발송 기한 넘김   // 0066 일본 마켓 대행 주문 구매 필요(에어쉽 결정 대기함 카드 열기·닫기, 쇼핑월드·재팬비즈로 구매)
   // 0057 센터 접수(CarryToJ 신청·재팬비즈 입고 예정) 필요·6시간 지연   // 0055 워커 연결: 재알림(마감 2·1시간 전·접수 확인 10분 지연), 워커 이상으로 접수 자동 중단
 export const CENTER_COUNTRY: Record<string, "KR" | "JP"> = { SEOUL: "KR", NARITA: "JP" };
 export const MAX_SKEW_S = 300;
