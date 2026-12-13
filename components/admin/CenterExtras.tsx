@@ -97,11 +97,10 @@ export function CustomsSettleForm({ txId, deposit, currency, settled }: { txId: 
 }
 
 /** 한국→일본 요율(원가·가산율) — 운영자만 본다. 고객 화면에는 최종 금액만 나간다 */
-export function ShipRateEditor({ rates, markup }: { rates: { max_kg: number; cost_krw: number }[]; markup: number }) {
+export function ShipRateEditor({ rates, markup, fees }: { rates: { max_kg: number; cost_krw: number }[]; markup: number; fees: Record<string, number> }) {
   const [mk, setMk] = useState(String(markup));
   const [edit, setEdit] = useState<Record<string, string>>({});
   const { busy, err, run } = useRun();
-  const fee = (c: number, m: number) => Math.ceil((c * m) / 10 - 1e-9) * 10;
   return (
     <div className="grid gap-2 text-[12px]">
       <span className="flex items-center gap-1.5">가산율
@@ -110,7 +109,7 @@ export function ShipRateEditor({ rates, markup }: { rates: { max_kg: number; cos
           async () => createBrowserSupabase().rpc("admin_set_ship_markup", { p_markup: Number(mk) }))}>저장</button>
       </span>
       <div className="overflow-x-auto"><table className="w-fit">
-        <thead><tr><th className="pr-3 text-left">~kg</th><th className="pr-3 text-left">원가(원)</th><th className="pr-3 text-left">고객 금액</th><th /></tr></thead>
+        <thead><tr><th className="pr-3 text-left">~kg</th><th className="pr-3 text-left">원가(원)</th><th className="pr-3 text-left">고객 금액(처리비 포함)</th><th /></tr></thead>
         <tbody>
           {rates.map((r) => {
             const k = String(r.max_kg);
@@ -118,7 +117,7 @@ export function ShipRateEditor({ rates, markup }: { rates: { max_kg: number; cos
               <tr key={k}>
                 <td className="tnum pr-3">{Number(r.max_kg).toFixed(2)}</td>
                 <td className="pr-3"><input value={edit[k] ?? String(r.cost_krw)} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} className={`${field} w-24`} /></td>
-                <td className="tnum pr-3">{fee(r.cost_krw, markup).toLocaleString("ko-KR")}</td>
+                <td className="tnum pr-3">{fees[Number(r.max_kg).toFixed(2)]?.toLocaleString("ko-KR") ?? "—"}</td>
                 <td>{edit[k] != null && edit[k] !== String(r.cost_krw) && (
                   <button type="button" disabled={busy} className={btn} onClick={() => run(`${k}kg 원가를 ${edit[k]}원으로 바꿀까요?`,
                     async () => createBrowserSupabase().rpc("admin_set_ship_rate", { p_max_kg: Number(k), p_cost_krw: Number(edit[k]) }))}>저장</button>

@@ -68,9 +68,10 @@ export default async function AdminCenterPage(props: { searchParams: Promise<{ q
   const todo = (r: TxRow) => ["shipped_to_center", "center_received"].includes(r.status) || (!!r.tx_center_steps && !r.tx_center_steps.done_at)
     || (r.customs_deposit > 0 && !r.customs_settled_at && r.status !== "paid");
   const txs = ((td ?? []) as unknown as TxRow[]).filter((r) => raw || todo(r));
-  const [{ data: rates }, { data: st }] = await Promise.all([
+  const [{ data: rates }, { data: st }, { data: bands }] = await Promise.all([
     supabase.from("intl_ship_rates").select("max_kg, cost_krw").order("max_kg"),
     supabase.from("intl_ship_settings").select("markup").maybeSingle(),
+    supabase.rpc("intl_ship_bands"), // 0076 고객 금액 = (운임 원가 + 3PL 처리비) × 가산율 — DB 가 계산
   ]);
   const prs = (pd ?? []) as unknown as PrRow[];
   const addrs = (ad ?? []) as Addr[];
@@ -95,8 +96,8 @@ export default async function AdminCenterPage(props: { searchParams: Promise<{ q
         {raw && <Link href="/admin/center" className="a-link self-center text-[12px]">전체 보기</Link>}
       </form>
       <details className="mb-4 text-[12px]">
-        <summary className="a-link">한국→일본 국제배송 요율(CarryToJ 해상특송 ACE 원가 × 가산율, 10원 올림) ▾</summary>
-        <div className="reveal mt-2"><ShipRateEditor rates={(rates ?? []) as { max_kg: number; cost_krw: number }[]} markup={Number(st?.markup ?? 1.1)} /></div>
+        <summary className="a-link">한국→일본 국제배송 요율((CarryToJ 해상특송 ACE 원가 + 3PL 처리비) × 가산율, 10원 올림) ▾</summary>
+        <div className="reveal mt-2"><ShipRateEditor rates={(rates ?? []) as { max_kg: number; cost_krw: number }[]} markup={Number(st?.markup ?? 1.1)} fees={Object.fromEntries(((bands ?? []) as { max_kg: number; fee_krw: number }[]).map((b) => [Number(b.max_kg).toFixed(2), b.fee_krw]))} /></div>
       </details>
       {(["SEOUL", "NARITA"] as const).map((c) => {
         const t = txs.filter((r) => r.center === c);

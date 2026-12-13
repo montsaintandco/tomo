@@ -1,4 +1,4 @@
-// 구매대행 2단계 요금 숫자가 에어쉽 레포와 같은지 대조한다(다르면 exit 1).
+// 구매대행 2단계 요금·한국→일본 3PL 처리비 숫자가 에어쉽 레포와 같은지 대조한다(다르면 exit 1). 에어쉽 워킹트리가 dd7fbf86 이전이면 처리비를 못 읽는다.
 // 실행: node scripts/check-airship-fees.mjs   (에어쉽 레포 위치: AIRSHIP_REPO 또는 ../airship-mint-delivery)
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -41,5 +41,18 @@ const cp = (s) => (s.match(/Math\.ceil\(\(cost \* \(100 \+ pct\)\) \/ \(100 \* s
 const cok = cp(T) === "same" && cp(R) === "same";
 if (!cok) bad++;
 console.log(`${cok ? "ok  " : "FAIL"} 고객가 올림 공식(customerPrice)`);
+// 한국→일본 CarryToJ 3PL 처리비(0076 intl_ship_handling_krw) — 에어쉽 KR_CARRYTO_FEES 와 0057 구간 무게마다 같은지
+const K = read(air, "src/lib/kr-carryto-brackets.ts");
+const H = read(tomo, "supabase/migrations/0076_intl_ship_handling.sql");
+const airTiers = (key) => { const m = K.match(new RegExp(`${key}: \\[(.*?)\\] as`)); if (!m) throw new Error(`못 읽음: airship ${key}`); return [...m[1].matchAll(/\[(\d+|Infinity), (\d+)\]/g)].map((x) => [Number(x[1]), Number(x[2])]); };
+const tomoTiers = (key) => { const l = H.split("\n").find((s) => s.includes(`-- ${key}`)); if (!l) throw new Error(`못 읽음: tomo ${key}`); const t = [...l.matchAll(/p_kg <= ([\d.]+) then (\d+)/g)].map((x) => [Number(x[1]) * 1000, Number(x[2])]); return [...t, [Infinity, Number(l.match(/else (\d+)/)[1])]]; };
+const at = (bs, g) => bs.find(([max]) => g <= max)[1];
+const decl = (src, re, what) => num(src, re, what);
+const airH = (g) => ["inbound", "packing", "outbound"].reduce((s, k) => s + at(airTiers(k), g), 0) + decl(K, /exportDecl: (\d+)/, "airship exportDecl");
+const tomoH = (g) => ["inbound", "packing", "outbound"].reduce((s, k) => s + at(tomoTiers(k), g), 0) + decl(H, /\+ (\d+)\s+-- exportDecl/, "tomo exportDecl");
+const kgs = [...read(tomo, "supabase/migrations/0057_shipping_centers.sql").matchAll(/\((\d+\.\d\d), \d+\)/g)].map((m) => Math.round(Number(m[1]) * 1000));
+const hbad = kgs.filter((g) => airH(g) !== tomoH(g));
+if (!kgs.length || hbad.length) bad++;
+console.log(`${kgs.length && !hbad.length ? "ok  " : "FAIL"} 3PL 처리비: ${kgs.length}구간 대조${hbad.length ? ` (다름: ${hbad.map((g) => `${g / 1000}kg tomo ${tomoH(g)} / airship ${airH(g)}`).join(", ")})` : ` (3kg ${tomoH(3000)} · 5kg ${tomoH(5000)} · 6kg ${tomoH(6000)} · 10kg ${tomoH(10000)} · 17kg ${tomoH(17000)})`}`);
 if (bad) { console.error(`FAIL ${bad}건 — 에어쉽 값과 다름`); process.exit(1); }
 console.log("PASS 에어쉽과 같음");
