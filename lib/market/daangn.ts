@@ -15,6 +15,8 @@ async function fetchHtml(url: string, revalidate = 300): Promise<string> {
     headers: { "User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9", Accept: "text/html,application/xhtml+xml" },
     next: { revalidate },
   });
+  // 2026-12-22: 자동 조회 확인 절차(AWS WAF)가 켜지면 202 + 빈 본문이 온다. 「0건」이 아니라 차단으로 알린다. 우회하지 않는다
+  if (res.status === 202 || res.headers.get("x-amzn-waf-action")) throw new Error(`Daangn ${res.status} 차단(확인 절차)`);
   if (!res.ok) throw new Error(`Daangn ${res.status}`);
   return res.text();
 }

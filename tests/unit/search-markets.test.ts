@@ -14,7 +14,7 @@ vi.mock("../../lib/translate", () => ({ translateQueryTo: async (q: string, to: 
 const mk = (id: string, title = id): MarketItem => ({ source: "mercari", sourceId: id, url: "", title, price: 100, currency: "JPY", thumb: "", soldOut: false, ...(title.includes("専用") ? { unbuyable: "様専用" } : {}) });
 
 describe("searchMarkets", () => {
-  beforeEach(() => mercariSearchPage.mockReset());
+  beforeEach(() => { mercariSearchPage.mockReset(); }); // 함수를 돌려주면 vitest 가 뒷정리로 한 번 더 부른다
 
   it("0건이면 넓힌 검색어로 다시 찾고, 살 수 없는 출품은 따로 돌려준다", async () => {
     mercariSearchPage.mockImplementation(async (kw: string) =>
@@ -34,6 +34,15 @@ describe("searchMarkets", () => {
     const r = await searchMarkets("미니카2", "mercari");
     expect(r.widenedFrom).toBeUndefined();
     expect(r.mercariMore).toBeUndefined();
+    expect(mercariSearchPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("마켓이 막히면 0건이 아니라 못 읽은 소스로 알리고, 막힌 곳을 넓혀서 다시 부르지 않는다", async () => {
+    mercariSearchPage.mockImplementation(async () => { throw new Error("Mercari 403 차단"); });
+    const { searchMarkets } = await import("../../lib/market/search");
+    const r = await searchMarkets("막힌 미니카", "mercari", { min: 777 }); // 번역 모의값이 앞 시험과 같아 가격으로 캐시 열쇠를 가른다
+    expect(r.items).toEqual([]);
+    expect(r.failed).toEqual(["mercari"]);
     expect(mercariSearchPage).toHaveBeenCalledTimes(1);
   });
 });

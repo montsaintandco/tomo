@@ -229,6 +229,7 @@ async function Results({ q, source, mySources, filters, scope, live, looksLikeUr
   let usedQueries: string[] = [];
   let widenedFrom: string | undefined;
   let mercariMore: MercariMore | undefined;
+  let failed: MarketSource[] = [];
   let wished = new Set<string>();
 
   if (live) {
@@ -247,6 +248,7 @@ async function Results({ q, source, mySources, filters, scope, live, looksLikeUr
     usedQueries = q ? Array.from(new Set(Object.values(r.queries).filter((s): s is string => !!s && s !== q))) : [];
     widenedFrom = r.widenedFrom;
     mercariMore = r.mercariMore;
+    failed = r.failed ?? [];
   } else if (!looksLikeUrl) {
     // 검색어 없거나 한국 소스: 캐시된 상품 (어드민 수동 등록 포함). 미지원 URL은 빈 상태로 안내
     // 번역 제목은 화면 언어와 같을 때만(lib/market/title). title_translated_lang 열(0036)이 아직 없으면 그 열 없이 다시 읽는다
@@ -277,6 +279,12 @@ async function Results({ q, source, mySources, filters, scope, live, looksLikeUr
             sort={filters.sort ?? "rec"} chips={chips} translated={usedQueries} widenedFrom={widenedFrom} />
         )}
 
+        {failed.length > 0 && (
+          <p role="status" data-market-failed className="mb-4 rounded-card bg-tomo-ivory px-4 py-3 text-[13px] text-ink">
+            {t(lang, "search.sourceFailed", { s: failed.map((s) => t(lang, `source.${s}`)).join("·") })}
+          </p>
+        )}
+
         {items.length > 0 ? (
           <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 md:gap-y-7 lg:grid-cols-5">
             {items.map((it) => (
@@ -284,7 +292,7 @@ async function Results({ q, source, mySources, filters, scope, live, looksLikeUr
                 rate={viewer.rate} viewerCurrency={viewer.currency} lang={lang} />
             ))}
           </div>
-        ) : excluded.length > 0 ? null : (
+        ) : excluded.length > 0 || (failed.length > 0 && (source !== "all" || failed.length === mySources.length)) ? null : (
           <div className="mt-12 flex flex-col items-center px-6 text-center">
             <TomoSymbol />
             <p className="mt-3 text-sm text-ink-soft">

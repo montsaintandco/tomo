@@ -74,7 +74,7 @@ const health: Handler = async ({ admin }) => {
   const t = Date.now();
   const day = new Date(t - 86_400_000).toISOString();
   const [runs, pending, failing, dead, last, errs, market] = await Promise.all([
-    admin.from("cron_runs").select("job, ok, created_at").order("created_at", { ascending: false }).limit(300),
+    admin.rpc("cron_latest"), // 작업마다 마지막 한 줄(0078)
     admin.from("ops_outbox").select("id", { count: "exact", head: true }).is("sent_at", null).is("dead_at", null),
     admin.from("ops_outbox").select("id", { count: "exact", head: true }).is("sent_at", null).is("dead_at", null).gt("attempts", 0),
     admin.from("ops_outbox").select("id", { count: "exact", head: true }).gte("dead_at", day).or("last_error.is.null,last_error.neq.\"test account\""), // 시험 계정 포기(0059)는 빼고
