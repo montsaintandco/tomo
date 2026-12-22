@@ -527,3 +527,10 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
 - 5단계(0075): 국내 택배비 정액 칸·계산. **꺼져 있다**(`intl_ship_settings.domestic_fee_krw` = null → 0, 화면·결제 금액 변화 없음).
   - 켜기(CarryToJ 금액 확정 뒤 SQL 한 줄): `update intl_ship_settings set domestic_fee_krw = 4000, updated_at = now() where route = 'KR_JP';` → 새로 만드는 한국→일본 국경 간 거래부터 `transactions.domestic_ship_fee` 에 찍혀 결제(tx_charge_base)·전액 환불·판매자 정산(+정액)에 들어간다. 상세 합계·경매 예상액·거래 화면에 「국내 택배비」 줄이 보인다(목록 카드·JSON-LD 가격은 상품가 그대로, 국제배송비와 같은 취급). 끄기 = null.
 - 리허설: docs/aaa/22·23·24-rehearsal-007x.sql(운영 DB, raise 로 롤백).
+
+### 2026-12-22 운영 점검·알림 소음 정리(0077, 1e5345c)
+- 오류 급증 알림: `ops_outbox_claim` 이 `error_events.count`(누적)를 더해서 삭제 상품 1건에도 알렸다(12/08~12/22 114건). `error_events.window_at·window_count`(15분 창)를 따로 세고 `market gone` 은 뺀다. 기록은 그대로 남는다. 운영 적용 12/22 09:57 KST, 되돌리기는 0077 끝줄.
+- 건강 점검(`lib/market/health.ts`): 첫 상품이 「없음」이면 다음 상품으로 한 번 더 본다. 둘 다 「없음」이면 실패. 차단은 다시 부르지 않는다.
+- db-tests: 12/11(0072)부터 실패 상태로 배포가 이어졌다. 운영 결함은 아니고 테스트가 0069·0070·0072·0074 규칙을 몰랐다. seed 에 alice 원화 계좌·수수료 0% 끔을 넣고 테스트를 고쳐 563개 통과.
+- 규칙: 거래·수수료·판매 규칙을 바꾸는 마이그레이션은 `aaa/<이름>` 가지에 먼저 올려 db-tests 초록을 본 뒤 master 에 합친다(가지는 배포되지 않는다). 배포 확인 항목에 db-tests 를 넣는다.
+- 확인(12/22): pg_cron 12개 모두 켜짐·7일 실패 0, 서버 크론 응답 200, 스모크 정상.
