@@ -9,7 +9,7 @@ import { yahooFleaSearch, yahooFleaItem } from "./yahoo-flea";
 import { yahooAuctionSearch, yahooAuctionItem } from "./yahoo-auction";
 import { daangnSearch, daangnItem } from "./daangn";
 import { joongnaSearch, joongnaItem } from "./joongna";
-import { LIVE_SOURCES, detailIdOk } from "./types";
+import { LIVE_SOURCES, SEARCH_SOURCES, detailIdOk } from "./types";
 import { checkPair, type HealthPair, type HealthResult } from "./health";
 
 export const HEALTH_JOB = "market_health";
@@ -17,12 +17,15 @@ export const HEALTH_EVERY_MS = 6 * 3600_000;
 
 const hidden = (s: HealthPair["source"]) => !LIVE_SOURCES.includes(s);
 
+// 검색이 막힌 동안 당근 상세를 볼 상품(2026-12-22 확인). 셋 다 지워지면 daangn_detail:gone 이 온다 — 살아 있는 번호로 바꾼다
+const DAANGN_SAMPLES = ["1jsgj9evvq9k", "o9nauympxxyt", "hzbcemshxowc"];
+
 const PAIRS: Omit<HealthPair, "hidden">[] = [
   { prefix: "mercari", source: "mercari", search: () => mercariSearch("ポケモンカード"), detail: mercariItem, pick: (it) => !isShopsId(it.sourceId) },
   { prefix: "mercari_shops", source: "mercari", search: () => mercariShopsSample("Tシャツ"), detail: mercariItem, pick: (it) => isShopsId(it.sourceId) },
   { prefix: "yahoo_flea", source: "yahoo_flea", search: () => yahooFleaSearch("ポケモンカード"), detail: yahooFleaItem },
   { prefix: "yahoo_auction", source: "yahoo_auction", search: () => yahooAuctionSearch("ポケモンカード"), detail: yahooAuctionItem },
-  { prefix: "daangn", source: "daangn", search: () => daangnSearch("아이폰"), detail: daangnItem },
+  { prefix: "daangn", source: "daangn", search: () => daangnSearch("아이폰"), detail: daangnItem, searchOff: !SEARCH_SOURCES.includes("daangn"), sampleIds: DAANGN_SAMPLES },
   { prefix: "joongna", source: "joongna", search: () => joongnaSearch("아이폰"), detail: joongnaItem },
 ];
 export const HEALTH_PAIRS: HealthPair[] = PAIRS.map((p) => ({ ...p, hidden: hidden(p.source) || undefined }));
@@ -35,6 +38,9 @@ export async function runMarketHealth(pairs = HEALTH_PAIRS): Promise<HealthResul
 
 /** 알림 대상: 보이는 소스의 실패(건너뜀 제외) */
 export const alertsOf = (results: HealthResult[]) => results.filter((r) => !r.ok && !r.hidden && r.reason !== "skipped");
+/** 검색에서 뺀 소스의 검색이 다시 된다 — SEARCH_SOURCES 에 되돌릴 때가 됐다 */
+export const recoveredOf = (results: HealthResult[]) =>
+  results.filter((r) => r.ok && r.check.endsWith("_search") && LIVE_SOURCES.includes(r.source) && !SEARCH_SOURCES.includes(r.source));
 
 export async function runAndRecord(admin: SupabaseClient, by: string, now = Date.now()): Promise<{ id: number | null; results: HealthResult[]; alerted: string[] }> {
   let results: HealthResult[];
@@ -50,10 +56,11 @@ export async function runAndRecord(admin: SupabaseClient, by: string, now = Date
   const id = (data as { id: number } | null)?.id ?? null;
   const slot = Math.floor(now / HEALTH_EVERY_MS);
   const alerted: string[] = [];
-  for (const b of bad) {
+  const back = recoveredOf(results).map((r) => ({ check: r.check, reason: "recovered", slot: `d${Math.floor(slot / 4)}` })); // 하루 한 번
+  for (const b of [...bad.map((x) => ({ check: x.check, reason: x.reason as string, slot: String(slot) })), ...back]) {
     const code = `${HEALTH_JOB}:${b.check}:${b.reason}`;
     const { error } = await admin.rpc("ops_emit", {
-      p_type: "cron.failed", p_dedupe: `market:${b.check}:${b.reason}:${slot}`, p_code: code, p_amount: null, p_currency: null,
+      p_type: "cron.failed", p_dedupe: `market:${b.check}:${b.reason}:${b.slot}`, p_code: code, p_amount: null, p_currency: null,
       p_path: "/admin/errors", p_target_type: "cron_run", p_target_id: id == null ? null : String(id),
     });
     if (!error) alerted.push(code);

@@ -7,7 +7,7 @@ import { translateQueryTo } from "../translate";
 import { widenCandidates } from "../search-widen";
 import { cached } from "../scrape-cache";
 import { UNBUYABLE_AUCTION } from "../unbuyable";
-import { LIVE_SOURCES, SOURCE_CURRENCY, visibleItems, type MarketItem, type MarketSource, type SearchFilters } from "./types";
+import { SEARCH_SOURCES, SOURCE_CURRENCY, visibleItems, type MarketItem, type MarketSource, type SearchFilters } from "./types";
 import type { CatScope } from "../categories";
 
 type Page = { items: MarketItem[]; next?: string; failed?: boolean };
@@ -52,6 +52,7 @@ export function splitUnbuyable(items: MarketItem[]): { items: MarketItem[]; excl
 
 // 소스 언어 그대로 검색 (번역 없음). 비슷한 상품처럼 검색어가 이미 그 나라 말일 때. 살 수 없는 출품은 뺀다
 export async function searchSource(source: MarketSource, q: string): Promise<MarketItem[]> {
+  if (!SEARCH_SOURCES.includes(source)) return [];
   return (await fetchSource(source, q, {})).items.filter((i) => !i.unbuyable);
 }
 
@@ -74,8 +75,8 @@ export type SearchResult = {
 // filters의 가격은 뷰어 통화. rate = 외화→뷰어 통화 환율(viewer.rate)이라 소스 통화로는 나눈다
 // cat = 카테고리 범위(lib/categories.ts catScope). 메루카리는 categoryId 로 거르고(+mq), 번호가 없는 소스는 검색어가 없을 때만 cat.ja·cat.ko 로 찾는다
 export async function searchMarkets(q: string, source: MarketSource | "all" | MarketSource[], filters: SearchFilters = {}, viewerCurrency: "KRW" | "JPY" = "KRW", rate = 1, cat?: CatScope): Promise<SearchResult> {
-  let targets = (Array.isArray(source) ? source : source === "all" ? LIVE_SOURCES : [source]).filter(
-    (s) => LIVE_SOURCES.includes(s as MarketSource)) as MarketSource[];
+  let targets = (Array.isArray(source) ? source : source === "all" ? SEARCH_SOURCES : [source]).filter(
+    (s) => SEARCH_SOURCES.includes(s as MarketSource)) as MarketSource[];
   // 카테고리를 고르고 여러 소스(「전체」)면, 번호로 거를 수 있는 메루카리가 있을 때 메루카리만 — 키워드로 찾은 다른 소스가 섞이면 분류가 흐려진다.
   // 소스 탭을 직접 고르면(한 곳) 그 소스는 키워드로 찾는다. 한국 소스만 보는 일본 사용자는 전부 키워드
   if (cat && targets.length > 1 && targets.includes("mercari")) targets = ["mercari"];

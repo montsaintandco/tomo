@@ -17,7 +17,7 @@ import { loadItemResult, upsertExternalItem } from "../../lib/market/item";
 import { parseMarketUrl } from "../../lib/market/url";
 import { detailIdOk, visibleItems, type MarketItem } from "../../lib/market/types";
 import { classify, checkPair, missingFields, summarizeHealth, type HealthResult } from "../../lib/market/health";
-import { alertsOf } from "../../lib/market/health-run";
+import { alertsOf, recoveredOf } from "../../lib/market/health-run";
 import { recheckDecision, BLOCKING } from "../../lib/price-check";
 import { unbuyableKind, ruleFlags } from "../../lib/item-insight";
 import { isMarketImageUrl } from "../../lib/url-guard";
@@ -204,5 +204,26 @@ describe("건강 점검 판정", () => {
     const s = summarizeHealth([row("2026-12-04T06:00Z", false), row("2026-12-04T00:00Z", false), row("2026-12-03T00:00Z", true)]);
     expect(s.checks[0]).toMatchObject({ ok: false, reason: "blocked", lastOkAt: "2026-12-03T00:00Z" });
     expect(s.down).toEqual(["yahoo_flea_detail:blocked"]);
+  });
+});
+
+describe("검색에서 뺀 소스(당근)의 점검", () => {
+  const item = { source: "daangn" as const, sourceId: "a1", url: "", title: "t", price: 1, currency: "KRW" as const, thumb: "x", soldOut: false };
+  const detail = async (id: string) => { if (id === "gone1") throw new Error("Daangn 404"); return { ...item, sourceId: id, images: ["x"] } as never; };
+  const pair = (search: () => Promise<MarketItem[]>, d = detail) => checkPair({ prefix: "daangn", source: "daangn", searchOff: true, sampleIds: ["gone1", "a2"], search, detail: d }, detailIdOk);
+
+  it("검색이 막혀도 알리지 않고, 상세는 고정 표본으로 계속 본다", async () => {
+    const r = await pair(async () => { throw new Error("Daangn 202 차단(확인 절차)"); });
+    expect(r.map((x) => [x.check, x.ok, x.reason, x.id])).toEqual([["daangn_search", false, "blocked", undefined], ["daangn_detail", true, "ok", "a2"]]);
+    expect(alertsOf(r)).toEqual([]);
+    expect(recoveredOf(r)).toEqual([]);
+  });
+  it("상세까지 막히면 알린다", async () => {
+    const r = await pair(async () => { throw new Error("Daangn 202 차단(확인 절차)"); }, async () => { throw new Error("Daangn 202 차단(확인 절차)"); });
+    expect(alertsOf(r).map((x) => x.check)).toEqual(["daangn_detail"]);
+  });
+  it("검색이 다시 되면 되살릴 때라고 알린다", async () => {
+    const r = await pair(async () => Array.from({ length: 6 }, (_, i) => ({ ...item, sourceId: `b${i}` })));
+    expect(recoveredOf(r).map((x) => x.check)).toEqual(["daangn_search"]);
   });
 });

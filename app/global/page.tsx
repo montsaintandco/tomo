@@ -9,7 +9,7 @@ import { wishKey } from "@/components/search/wish";
 import ExternalItemCard, { type ExternalCardItem } from "@/components/ExternalItemCard";
 import { TomoSymbol } from "@/components/Brand";
 import { searchMarkets } from "@/lib/market/search";
-import { LIVE_SOURCES, SOURCE_CURRENCY, type MarketSource, type SearchFilters } from "@/lib/market/types";
+import { SEARCH_SOURCES, SOURCE_CURRENCY, type MarketSource, type SearchFilters } from "@/lib/market/types";
 import { t, otherCountry, type Lang } from "@/lib/i18n";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic"; // 외부 검색은 요청 시점 조회
 
 // 해외직구 = 상대국 마켓만. 내 나라 마켓은 TOMO가 더해줄 게 없다(대행 불필요) — 한국 뷰어는 메루카리·야후 플리마, 일본 뷰어는 당근·중고나라
 function sourcesFor(country: "KR" | "JP"): MarketSource[] {
-  return LIVE_SOURCES.filter((s) => SOURCE_CURRENCY[s] === (country === "KR" ? "JPY" : "KRW"));
+  return SEARCH_SOURCES.filter((s) => SOURCE_CURRENCY[s] === (country === "KR" ? "JPY" : "KRW"));
 }
 
 export default async function GlobalPage(props: {
@@ -47,7 +47,7 @@ export default async function GlobalPage(props: {
   const mySources = sourcesFor(viewer.country);
   const TABS: (MarketSource | "all")[] = ["all", ...mySources];
   const source = (mySources.includes(searchParams.source as MarketSource) ? searchParams.source : "all") as MarketSource | "all";
-  const liveSource = source === "all" || LIVE_SOURCES.includes(source as MarketSource);
+  const liveSource = source === "all" || SEARCH_SOURCES.includes(source as MarketSource);
   // 필터 (메루카리 참조: 가격·상태·정렬·판매완료). 가격은 뷰어 통화로 입력받아 소스 통화로 환산
   const num = (v?: string) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined; };
   const filters: SearchFilters = {
@@ -128,7 +128,7 @@ export default async function GlobalPage(props: {
           </div>
           {source !== "all" && <input type="hidden" name="source" value={source} />}
           {Array.from(filterParams.entries()).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-          <p className="mt-1.5 px-1 text-[11px] text-ink-soft">{t(lang, "global.urlHint", { sources: t(lang, `sources.${otherCountry(viewer.country)}`) })}</p>
+          <p className="mt-1.5 px-1 text-[11px] text-ink-soft">{viewer.country === "JP" ? t(lang, "global.urlHintDaangn") : t(lang, "global.urlHint", { sources: t(lang, `sources.${otherCountry(viewer.country)}`) })}</p>
         </form>
 
         <nav className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:px-0" aria-label={t(lang, "global.searchLabel")}>
@@ -137,7 +137,7 @@ export default async function GlobalPage(props: {
             if (s !== "all") params.set("source", s);
             if (q) params.set("q", q);
             const qs = params.toString();
-            const live = s === "all" || LIVE_SOURCES.includes(s as MarketSource);
+            const live = s === "all" || SEARCH_SOURCES.includes(s as MarketSource);
             return (
               <Link key={s} href={qs ? `/global?${qs}` : "/global"} aria-current={source === s ? "page" : undefined}
                 className={`press inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-3 text-[13px] font-bold transition-colors md:px-4 md:py-2 md:text-sm ${

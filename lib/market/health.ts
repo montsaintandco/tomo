@@ -54,6 +54,8 @@ export type HealthPair = {
   prefix: string; source: MarketSource; hidden?: boolean;
   search: () => Promise<MarketItem[]>;
   detail: (id: string) => Promise<MarketItemDetail>;
+  searchOff?: boolean;   // 검색에서 뺀 소스(types.ts SEARCH_SOURCES) — 검색 실패는 기록만, 상세 실패는 그대로 알린다
+  sampleIds?: string[];  // 검색이 안 될 때 상세를 볼 고정 표본
   pick?: (it: MarketItem) => boolean; // 상세 표본 고르기(기본: 상세를 열 수 있는 번호·판매 중)
 };
 
@@ -61,21 +63,23 @@ export type HealthPair = {
 export async function checkPair(p: HealthPair, idOk: (s: MarketSource, id: string) => boolean): Promise<HealthResult[]> {
   const base = { source: p.source, ...(p.hidden ? { hidden: true } : {}) };
   let t = Date.now();
-  let items: MarketItem[];
+  const sBase = { ...base, ...(p.searchOff ? { hidden: true } : {}) };
+  let items: MarketItem[] = [];
+  let failed: HealthResult | null = null;
   try {
     items = await p.search();
   } catch (e) {
     const msg = errMsg(e);
-    return [{ ...base, check: `${p.prefix}_search`, ok: false, reason: classify(msg), ms: Date.now() - t, msg },
-      { ...base, check: `${p.prefix}_detail`, ok: false, reason: "skipped", ms: 0, msg: "검색 실패" }];
+    failed = { ...sBase, check: `${p.prefix}_search`, ok: false, reason: classify(msg), ms: Date.now() - t, msg };
+    if (!p.sampleIds?.length) return [failed, { ...base, check: `${p.prefix}_detail`, ok: false, reason: "skipped", ms: 0, msg: "검색 실패" }];
   }
   const n = items.length;
   const firstMissing = items[0] ? missingFields(items[0]) : [];
-  const search: HealthResult = n < MIN_RESULTS
-    ? { ...base, check: `${p.prefix}_search`, ok: false, reason: "empty", n, ms: Date.now() - t, msg: `${n}건(기준 ${MIN_RESULTS}건)` }
-    : firstMissing.length ? { ...base, check: `${p.prefix}_search`, ok: false, reason: "missing_fields", n, ms: Date.now() - t, msg: firstMissing.join(",") }
-    : { ...base, check: `${p.prefix}_search`, ok: true, reason: "ok", n, ms: Date.now() - t };
-  const samples = items.filter((it) => idOk(it.source, it.sourceId) && !it.soldOut && (p.pick?.(it) ?? true)).slice(0, 2);
+  const search: HealthResult = failed ?? (n < MIN_RESULTS
+    ? { ...sBase, check: `${p.prefix}_search`, ok: false, reason: "empty", n, ms: Date.now() - t, msg: `${n}건(기준 ${MIN_RESULTS}건)` }
+    : firstMissing.length ? { ...sBase, check: `${p.prefix}_search`, ok: false, reason: "missing_fields", n, ms: Date.now() - t, msg: firstMissing.join(",") }
+    : { ...sBase, check: `${p.prefix}_search`, ok: true, reason: "ok", n, ms: Date.now() - t });
+  const samples: { sourceId: string }[] = !n && p.sampleIds ? p.sampleIds.map((sourceId) => ({ sourceId })) : items.filter((it) => idOk(it.source, it.sourceId) && !it.soldOut && (p.pick?.(it) ?? true)).slice(0, 2);
   // 검색 결과가 있는데 상세를 열 수 있는 번호가 하나도 없으면 목록↔상세 어긋남(번호 형식 변경)이다
   if (!samples.length) return [search, n
     ? { ...base, check: `${p.prefix}_detail`, ok: false, reason: "format", ms: 0, msg: "상세를 열 수 있는 번호 없음" }

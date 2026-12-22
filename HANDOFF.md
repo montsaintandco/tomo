@@ -528,6 +528,11 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
   - 켜기(CarryToJ 금액 확정 뒤 SQL 한 줄): `update intl_ship_settings set domestic_fee_krw = 4000, updated_at = now() where route = 'KR_JP';` → 새로 만드는 한국→일본 국경 간 거래부터 `transactions.domestic_ship_fee` 에 찍혀 결제(tx_charge_base)·전액 환불·판매자 정산(+정액)에 들어간다. 상세 합계·경매 예상액·거래 화면에 「국내 택배비」 줄이 보인다(목록 카드·JSON-LD 가격은 상품가 그대로, 국제배송비와 같은 취급). 끄기 = null.
 - 리허설: docs/aaa/22·23·24-rehearsal-007x.sql(운영 DB, raise 로 롤백).
 
+### 2026-12-22 (3) 당근을 키워드 검색에서만 뺌 (Ren 승인)
+
+- 당근은 새 검색 주소(`/kr/search/buy-sell/?q=`)도 서버 요청에 확인 절차를 건다. 상품 상세는 열린다. 우회하지 않는다. 공식 검색 API 는 찾지 못했다.
+- `SEARCH_SOURCES`(lib/market/types.ts) = 키워드 검색·카테고리 미리보기·홈 추천. `LIVE_SOURCES` = 상세·주소 붙여넣기·결제 전 확인(당근 포함).
+- 점검: 당근 검색 실패는 기록만 하고, 상세는 고정 표본 3개로 계속 본다. 검색이 다시 되면 `market_health:daangn_search:recovered` 가 하루 한 번 온다. 그때 `SEARCH_SOURCES` 의 filter 와 안내 문구(`global.urlHintDaangn`, 가이드·seo.kr.s2)를 되돌리고, 새 주소에서 분류 번호(category_id)가 통하는지 다시 확인한다.
 ### 2026-12-22 (2) 예약 작업 감시·당근 차단 표시 (0078, 운영 적용됨)
 
 - **예약 작업 감시** `cron_watch()` 10분마다: 작업 실패, 꺼짐·멈춤, 앱 호출 오류 3건 이상(15분), rates 26시간·market_health 8시간 초과, DB 400MB 초과 → `cron.failed` (code `watch:…`, 같은 내용 6시간에 한 번). 전에는 cron_runs 에 ok=false 를 남기는 작업만 알림이 갔다.

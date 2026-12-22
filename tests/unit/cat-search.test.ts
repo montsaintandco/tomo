@@ -20,14 +20,14 @@ const mk = (id: string, source: MarketItem["source"] = "mercari"): MarketItem =>
 const scope = (v: string) => catScope(parseCat(v)!);
 
 describe("searchMarkets + 한국 마켓 카테고리 번호", () => {
-  it("krCatIds 가 있으면 중고나라·당근에 각자 번호를 넘긴다 (2026-11-26 실측 매핑)", async () => {
+  it("krCatIds 가 있으면 중고나라에 번호를 넘기고, 검색에서 뺀 당근은 부르지 않는다", async () => {
     daangnSearch.mockClear(); joongnaSearch.mockClear();
     const { searchMarkets } = await import("../../lib/market/search");
     const { krCatIds } = await import("../../lib/categories");
     const ids = krCatIds(parseCat("camera")!);
     await searchMarkets("", ["daangn", "joongna"], {}, "JPY", 0.1, { ...scope("camera"), ...ids });
     expect((joongnaSearch.mock.calls[0] as unknown[])[1]).toBe(ids.jn || undefined);
-    expect((daangnSearch.mock.calls[0] as unknown[])[1]).toBe(ids.dg || undefined);
+    expect(daangnSearch).not.toHaveBeenCalled(); // 2026-12-22 SEARCH_SOURCES
   });
 });
 
@@ -69,15 +69,14 @@ describe("searchMarkets + 카테고리", () => {
     expect(mercariSearchPage).not.toHaveBeenCalled();
   });
 
-  it("한국 마켓(일본 사용자)은 번호가 없어 한국어 키워드로 둘 다 찾는다", async () => {
-    daangnSearch.mockResolvedValueOnce([mk("d1", "daangn")]);
+  it("한국 마켓(일본 사용자)은 번호가 없어 한국어 키워드로 찾는다", async () => {
+    joongnaSearch.mockResolvedValueOnce([mk("101", "joongna")]);
     const { searchMarkets } = await import("../../lib/market/search");
     const r = await searchMarkets("", ["daangn", "joongna"], {}, "JPY", 0.1, scope("music.guitar"));
     // 번호 없는 범위(catScope 만)는 키워드만 — 두 번째 인자(카테고리 번호) 없음
-    expect((daangnSearch.mock.calls[0] as unknown[])[0]).toBe("일렉기타");
     expect((joongnaSearch.mock.calls[0] as unknown[])[0]).toBe("일렉기타");
-    expect((daangnSearch.mock.calls[0] as unknown[])[1]).toBeUndefined();
-    expect(r.items.map((i) => i.sourceId)).toEqual(["d1"]);
+    expect((joongnaSearch.mock.calls[0] as unknown[])[1]).toBeUndefined();
+    expect(r.items.map((i) => i.sourceId)).toEqual(["101"]);
   });
 
   it("카테고리가 없으면 예전과 같다 — 빈 검색어는 아무것도 부르지 않고, 메루카리에 categoryId 를 넣지 않는다", async () => {

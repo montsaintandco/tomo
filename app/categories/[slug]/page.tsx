@@ -10,7 +10,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { getViewerOrGuest } from "@/lib/listings";
 import { searchMarkets } from "@/lib/market/search";
 import { withTranslatedTitles } from "@/lib/market/translate-items";
-import { LIVE_SOURCES, SOURCE_CURRENCY, type MarketSource } from "@/lib/market/types";
+import { SEARCH_SOURCES, SOURCE_CURRENCY, type MarketSource } from "@/lib/market/types";
 import ExternalItemCard, { type ExternalCardItem } from "@/components/ExternalItemCard";
 import type { Currency } from "@/lib/currency";
 import { CATEGORIES, MERCARI_ROOTS, findMajor, name, catScope, krCatIds, catSearchHref, type MajorCategory } from "@/lib/categories";
@@ -38,7 +38,7 @@ export default async function CategoryPage(props: { params: Promise<{ slug: stri
   const viewer = await getViewerOrGuest(supabase);
   const lang: Lang = viewer.language;
   const other = otherCountry(viewer.country);
-  const sources = LIVE_SOURCES.filter((s) => SOURCE_CURRENCY[s] === (viewer.country === "KR" ? "JPY" : "KRW"));
+  const sources = SEARCH_SOURCES.filter((s) => SOURCE_CURRENCY[s] === (viewer.country === "KR" ? "JPY" : "KRW"));
   const local = await supabase.from("listings").select("id", { count: "exact", head: true }).eq("status", "active").eq("hidden", false).eq("category", major.slug)
     .then((r) => r.count ?? 0, () => 0);
   const label = name(lang, major);

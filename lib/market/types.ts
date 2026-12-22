@@ -75,6 +75,9 @@ export const SOURCE_LABEL: Record<MarketSource, string> = {
 // 실파싱 가능 소스. 일본은 API/마크업, 한국은 JSON-LD(당근)·카드 마크업(중고나라)
 // 야후옥션은 잠정 중단(2026-09-07): 입찰형 경매는 정액 중고거래인 TOMO와 성격이 달라 제외. 재개하려면 배열에 "yahoo_auction" 추가
 export const LIVE_SOURCES: MarketSource[] = ["mercari", "yahoo_flea", "daangn", "joongna"];
+// 키워드 검색·추천에 쓰는 소스. 당근은 2026-12-22 부터 검색 요청에만 확인 절차(WAF)를 걸어 뺐다(Ren 승인). 상세·주소 붙여넣기·결제 전 확인은 그대로 된다.
+// 되살리기: 점검이 market_health:daangn_search:recovered 를 알리면 filter 를 지운다
+export const SEARCH_SOURCES: MarketSource[] = LIVE_SOURCES.filter((s) => s !== "daangn");
 
 // 소스별 취급 통화 — 검색어 번역 방향과 대행 견적 통화를 정한다
 export const SOURCE_CURRENCY: Record<MarketSource, "KRW" | "JPY"> = {
