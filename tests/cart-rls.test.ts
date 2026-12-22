@@ -70,7 +70,7 @@ describe("proxy_orders", () => {
     expect(error).toBeNull();
     expect(o.status).toBe("pending_payment");
     expect(o.total).toBe(o.subtotal + o.intl_shipping + o.service_fee);
-    expect(o.service_fee).toBe(Math.floor(o.subtotal * 0.1)); // 면세 구간(소계 ≤ 20만원)이면 10%
+    expect(o).toMatchObject({ fee_model: "v2", service_fee: 0, intl_shipping: 0 }); // 0070: 한국 고객 × 일본 마켓은 1차에 상품가만, 수수료·배송비는 2차
     const { data: reqs } = await alice.from("proxy_requests").select("id, status").eq("order_id", o.id);
     expect(reqs?.length).toBe(1);
     expect(reqs?.[0].status).toBe("requested");

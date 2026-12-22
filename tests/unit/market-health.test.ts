@@ -182,6 +182,14 @@ describe("건강 점검 판정", () => {
     expect((await run([one()]))[0]).toMatchObject({ ok: false, reason: "empty" });
     expect((await run(Array(5).fill(one({ price: 0 }))))[0]).toMatchObject({ ok: false, reason: "missing_fields", msg: "price" });
     expect((await run(Array(5).fill(one()), async () => { throw new Error("Mercari API 400"); }))[1]).toMatchObject({ ok: false, reason: "gone" });
+    // 첫 상품만 「없음」(검색 직후 삭제)이면 다음 상품으로 본다. 차단은 다시 부르지 않는다
+    const seen: string[] = [];
+    const firstGone = (msg: string) => async (id?: string) => { seen.push(id!); if (seen.length === 1) throw new Error(msg); return detail(); };
+    const five = Array.from({ length: 5 }, (_, i) => one({ sourceId: `m12345678${i}` }));
+    expect((await run(five, firstGone("Mercari API 404")))[1]).toMatchObject({ ok: true, id: "m123456781" });
+    seen.length = 0;
+    expect((await run(five, firstGone("Yahoo Flea 429")))[1]).toMatchObject({ ok: false, reason: "blocked" });
+    expect(seen).toHaveLength(1);
     expect((await run(Array(5).fill(one({ sourceId: "bad-id" }))))[1]).toMatchObject({ ok: false, reason: "format" });
     expect(await run(Array(5).fill(one()))).toMatchObject([{ ok: true }, { ok: true }]);
   });

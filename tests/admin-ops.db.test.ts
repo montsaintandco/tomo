@@ -39,7 +39,7 @@ describe.skipIf(!svc)("어드민 운영 (0037)", () => {
     }).select("id").single();
     if (it.error) throw it.error;
     itemId = it.data.id;
-    const rq = await svc!.from("proxy_requests").insert({ user_id: aliceId, external_item_id: itemId, status: "paid", note: "T8" }).select("id").single();
+    const rq = await svc!.from("proxy_requests").insert({ user_id: aliceId, external_item_id: itemId, status: "paid", note: "T8", agency: "japanbiz", agency_no: `JB${Date.now() % 1e12}` }).select("id").single();
     if (rq.error) throw rq.error;
     reqId = rq.data.id;
 

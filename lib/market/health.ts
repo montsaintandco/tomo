@@ -75,23 +75,26 @@ export async function checkPair(p: HealthPair, idOk: (s: MarketSource, id: strin
     ? { ...base, check: `${p.prefix}_search`, ok: false, reason: "empty", n, ms: Date.now() - t, msg: `${n}건(기준 ${MIN_RESULTS}건)` }
     : firstMissing.length ? { ...base, check: `${p.prefix}_search`, ok: false, reason: "missing_fields", n, ms: Date.now() - t, msg: firstMissing.join(",") }
     : { ...base, check: `${p.prefix}_search`, ok: true, reason: "ok", n, ms: Date.now() - t };
-  const sample = items.find((it) => idOk(it.source, it.sourceId) && !it.soldOut && (p.pick?.(it) ?? true));
+  const samples = items.filter((it) => idOk(it.source, it.sourceId) && !it.soldOut && (p.pick?.(it) ?? true)).slice(0, 2);
   // 검색 결과가 있는데 상세를 열 수 있는 번호가 하나도 없으면 목록↔상세 어긋남(번호 형식 변경)이다
-  if (!sample) return [search, n
+  if (!samples.length) return [search, n
     ? { ...base, check: `${p.prefix}_detail`, ok: false, reason: "format", ms: 0, msg: "상세를 열 수 있는 번호 없음" }
     : { ...base, check: `${p.prefix}_detail`, ok: false, reason: "skipped", ms: 0, msg: "검색 0건" }];
-  t = Date.now();
-  try {
-    const d = await p.detail(sample.sourceId);
-    const miss = missingFields(d);
-    return [search, miss.length
-      ? { ...base, check: `${p.prefix}_detail`, ok: false, reason: "missing_fields", id: sample.sourceId, ms: Date.now() - t, msg: miss.join(",") }
-      : { ...base, check: `${p.prefix}_detail`, ok: true, reason: "ok", id: sample.sourceId, ms: Date.now() - t }];
-  } catch (e) {
-    const msg = errMsg(e);
-    // 방금 검색에 나온 상품의 「없음」은 파서·번호 형식 문제다(Shops 400 사고) — 실패로 센다
-    return [search, { ...base, check: `${p.prefix}_detail`, ok: false, reason: classify(msg), id: sample.sourceId, ms: Date.now() - t, msg }];
+  // 첫 상품이 「없음」이면 다음 상품으로 한 번 더 본다 — 검색 직후 팔리거나 지워진 상품 하나로 알림이 나갔다(2026-12-08~22 9건).
+  // 둘 다 「없음」이면 파서·번호 형식 문제다(Shops 400 사고) — 실패로 센다
+  let detail!: HealthResult;
+  for (const { sourceId: id } of samples) {
+    t = Date.now();
+    try {
+      const miss = missingFields(await p.detail(id));
+      detail = { ...base, check: `${p.prefix}_detail`, ok: !miss.length, reason: miss.length ? "missing_fields" : "ok", id, ms: Date.now() - t, ...(miss.length ? { msg: miss.join(",") } : {}) };
+    } catch (e) {
+      const msg = errMsg(e);
+      detail = { ...base, check: `${p.prefix}_detail`, ok: false, reason: classify(msg), id, ms: Date.now() - t, msg };
+    }
+    if (detail.reason !== "gone") break;
   }
+  return [search, detail];
 }
 
 export type HealthRow = { ok: boolean; created_at: string; detail: { results?: HealthResult[] } | null };

@@ -36,3 +36,10 @@ values ('b0b00000-0000-4000-8000-000000000002', 'フィルムカメラ', '動作
 -- cart-rls 가 빌리는 최근 외부 상품(15분 신선도 안에서 주문 테스트가 돈다)
 insert into external_items (source, source_id, url, title, price, currency, images, seller_name, status, fetched_at)
 values ('mercari', 'tomo-ci-seed-1', 'https://jp.mercari.com/item/tomo-ci-seed-1', 'TOMO CI seed item', 3000, 'JPY', '{}', '', 'active', now());
+
+-- 0074: 한국 판매자는 원화 출금 계좌가 있어야 해외 판매를 켤 수 있다(rls·trust·auction·listings 테스트의 alice)
+insert into payout_accounts (user_id, currency, bank_name, account_number, account_holder)
+values ('a11ce000-0000-4000-8000-000000000001', 'KRW', '시험은행', '000-000-000000', '앨리스');
+
+-- 0072: 수수료 0% 기간을 끈다 — 날짜(2027-03-11)에 따라 결과가 바뀌지 않게 기본 10% 계산을 본다
+update fee_promo set enabled = false;
