@@ -1,14 +1,15 @@
 # T11 DB 테스트 — 이 작업 안에서만 사는 임시 Supabase(로컬 스택)에 0001~ 마이그레이션을 처음부터 재생하고 supabase/seed.sql 을 넣은 뒤 전체 테스트를 돈다.
-# 배포(server-image)와 분리된 워크플로다. 실패해도 이미지·배포·smoke 에 영향이 없다(T11b 에서 server-image.yml 밖으로 옮김).
+# master 는 server-image.yml 이 이 파일을 불러 배포 조건으로 쓴다(2026-12-22 Ren 승인: 실패하면 배포하지 않는다). aaa/** 가지는 배포 없이 이 시험만 돈다.
 # 운영 DB 에는 접속하지 않는다(tests/setup/db-guard.ts 가 CI 에서 127.0.0.1 외 주소를 막는다).
-# 배포 게이트로 올릴 때: 이 작업을 server-image.yml 로 되옮기고 build 의 needs 를 [gate, db-tests] 로 바꾼다.
+# 시험 자체가 고장 나 급히 배포해야 하면 server-image.yml 의 build needs 에서 db-tests 를 뺀다.
 # 마이그레이션은 supabase start 가 아니라 psql 로 넣는다(0013 번호 중복 — docs/aaa/06-db-replay.md).
 name: db-tests
 on:
   push:
-    branches: [master, "aaa/**"]
+    branches: ["aaa/**"]
     paths-ignore: ["docs/**", "plans/**", ".agents/**", "**/*.md"]
   workflow_dispatch:
+  workflow_call:
 concurrency: { group: "db-tests-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read }
 jobs:

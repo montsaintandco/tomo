@@ -226,7 +226,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<Supabase 대시보드 → Project Settings → AP
 ## 2026-11-26 AAA 업데이트 (Ren 「키라팝·에어쉽 참조해 트리플A급으로」) — 정본: docs/aaa/index.md
 
 - 조사 4건(01 현황·02 에어쉽·03 키라팝·04 화면) → deep 설계 05-roadmap(트랙 13개) → 준비 커밋 P → 1차 T0~T5 → 2차 T6~T11 → QA 07 → 일본어 수정. 운영 버전 9d35791, 게이트·이미지·db-tests·스모크 모두 success.
-- 운영 흐름: master 푸시 → `server-image`(gate: tsc·lint·단위 테스트 → build → ghcr) → 서버 1분 감시 배포 → `smoke`(/api/health version 일치 대기 후 주요 화면). DB 테스트는 별도 `db-tests` 워크플로(로컬 Supabase 재생+seed, 운영 DB 안 씀, 아직 배포 게이트 아님).
+- 운영 흐름: master 푸시 → `server-image`(gate: tsc·lint·단위 테스트 → build → ghcr) → 서버 1분 감시 배포 → `smoke`(/api/health version 일치 대기 후 주요 화면). DB 테스트(`db-tests`, 로컬 Supabase 재생+seed, 운영 DB 안 씀)도 2026-12-22 부터 배포 게이트다.
 - DB 적용(운영): 0032 error_events · 0033 reports/blocks · 0034 external_items.origin(고객 입력 행 비공개) · 0035 주문 신선도 15분·직거래 배송비 DB 결정 · 0036 search_logs · 0037 admin_order_transitions/RPC 2개.
 - 새 운영 화면: /admin/errors, /admin/reports, 대시보드 「내 차례」·시스템 상태, 주문 상세 시트(항목 상태 변경), 상품 제목·가격 수정. /api/health.
 - env(선택): OPS_TELEGRAM_BOT_TOKEN·OPS_TELEGRAM_CHAT_ID(Coolify + GitHub Secrets) 넣으면 서버 오류·스모크 실패가 텔레그램으로 온다. SUPPORT_AI_DAILY_CAP·SUPPORT_AI_DAILY_PER_IP(기본 300·30).
@@ -534,3 +534,5 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
 - db-tests: 12/11(0072)부터 실패 상태로 배포가 이어졌다. 운영 결함은 아니고 테스트가 0069·0070·0072·0074 규칙을 몰랐다. seed 에 alice 원화 계좌·수수료 0% 끔을 넣고 테스트를 고쳐 563개 통과.
 - 규칙: 거래·수수료·판매 규칙을 바꾸는 마이그레이션은 `aaa/<이름>` 가지에 먼저 올려 db-tests 초록을 본 뒤 master 에 합친다(가지는 배포되지 않는다). 배포 확인 항목에 db-tests 를 넣는다.
 - 확인(12/22): pg_cron 12개 모두 켜짐·7일 실패 0, 서버 크론 응답 200, 스모크 정상.
+- 배포 조건(Ren 승인): server-image 가 db-tests 를 불러 gate 와 함께 통과해야 build 가 돈다. supabase/** 만 바뀐 푸시도 이제 시험·배포를 거친다. db-tests 를 따로 돌리려면 `aaa/<이름>` 가지.
+- 옛 토스 테스트 결제 정리(Ren 승인): T000011 환불 행 failed→void, TX000059 paid→cancelled(환불 행 없음). 근거: 9~10월 운영은 토스 문서용 공개 테스트 키였다(이 문서 「토스 결제 E2E 검증」, TX000059 = 30d2631d).
