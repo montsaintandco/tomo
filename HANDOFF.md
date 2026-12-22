@@ -528,6 +528,14 @@ TOMO 전용 카카오 앱을 새로 만들었다(에어쉽 앱 725964 를 같이
   - 켜기(CarryToJ 금액 확정 뒤 SQL 한 줄): `update intl_ship_settings set domestic_fee_krw = 4000, updated_at = now() where route = 'KR_JP';` → 새로 만드는 한국→일본 국경 간 거래부터 `transactions.domestic_ship_fee` 에 찍혀 결제(tx_charge_base)·전액 환불·판매자 정산(+정액)에 들어간다. 상세 합계·경매 예상액·거래 화면에 「국내 택배비」 줄이 보인다(목록 카드·JSON-LD 가격은 상품가 그대로, 국제배송비와 같은 취급). 끄기 = null.
 - 리허설: docs/aaa/22·23·24-rehearsal-007x.sql(운영 DB, raise 로 롤백).
 
+### 2026-12-22 (2) 예약 작업 감시·당근 차단 표시 (0078, 운영 적용됨)
+
+- **예약 작업 감시** `cron_watch()` 10분마다: 작업 실패, 꺼짐·멈춤, 앱 호출 오류 3건 이상(15분), rates 26시간·market_health 8시간 초과, DB 400MB 초과 → `cron.failed` (code `watch:…`, 같은 내용 6시간에 한 번). 전에는 cron_runs 에 ok=false 를 남기는 작업만 알림이 갔다.
+- **한계**: 알림을 보내는 쪽이 앱이다. 앱이나 DB 가 통째로 죽으면 이 감시도 못 보낸다. 밖에서 보는 감시는 하루 한 번 도는 smoke.yml 뿐이다.
+- **실행 기록 정리** `tomo_cron_prune` 매일 03:40 KST: cron.job_run_details 10일만 보관. 전에는 지우는 곳이 없어 25일에 61MB(하루 약 2.4MB). 표 크기는 바로 줄지 않고 빈 자리를 다시 쓴다.
+- **운영 API health**: 최근 300줄만 읽어 rates 가 빠졌다(1분 작업 둘이 2시간에 300줄). `cron_latest()` 로 작업마다 마지막 한 줄을 읽는다.
+- **당근 차단**: 2026-12-22 10:23 KST 점검부터 당근이 AWS WAF 확인 절차(202, `x-amzn-waf-action: challenge`, 빈 본문)를 준다. 사무실 PC 에서도 같다. 우회하지 않는다. 「0건」 대신 차단(`daangn_search:blocked`)으로 기록하고, 검색 화면은 「지금 당근에서 결과를 받지 못했어요」를 보인다. 한국 회원은 일본 마켓만 보므로 영향이 없다.
+- **확인 방법**: 운영에서 실패 1건·멈춤 1건을 만들어 본 뒤 `raise exception` 으로 되돌렸다. 평소 `{}`, 만든 뒤 `watch:job_failed:tomo_tx_deadlines`·`watch:job_stopped:tomo_center_steps`.
 ### 2026-12-22 운영 점검·알림 소음 정리(0077, 1e5345c)
 - 오류 급증 알림: `ops_outbox_claim` 이 `error_events.count`(누적)를 더해서 삭제 상품 1건에도 알렸다(12/08~12/22 114건). `error_events.window_at·window_count`(15분 창)를 따로 세고 `market gone` 은 뺀다. 기록은 그대로 남는다. 운영 적용 12/22 09:57 KST, 되돌리기는 0077 끝줄.
 - 건강 점검(`lib/market/health.ts`): 첫 상품이 「없음」이면 다음 상품으로 한 번 더 본다. 둘 다 「없음」이면 실패. 차단은 다시 부르지 않는다.
