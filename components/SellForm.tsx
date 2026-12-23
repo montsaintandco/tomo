@@ -114,9 +114,11 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
 
   function addFiles(list: FileList | null) {
-    const { files: next, dropped } = mergePhotos(files, Array.from(list ?? []), MAX_PHOTOS);
+    const picked = Array.from(list ?? []);
+    const { files: next, dropped } = mergePhotos(files, picked, MAX_PHOTOS);
     setFiles(next);
-    setPhotoNote(dropped > 0 ? t(lang, "sell.photoMax", { n: MAX_PHOTOS }) : "");
+    // 윈도우 크롬은 HEIC 의 종류를 빈 값으로 준다 — 말없이 빼지 않고 알린다
+    setPhotoNote(picked.some((f) => !f.type.startsWith("image/")) ? t(lang, "photo.unreadable") : dropped > 0 ? t(lang, "sell.photoMax", { n: MAX_PHOTOS }) : "");
   }
 
   // 가격 단위 — lib/price-display formatMoney 규칙과 같다(엔 ¥ 앞, 원화는 한국어 「원」 뒤 · 일본어 ₩ 앞)

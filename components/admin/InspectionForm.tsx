@@ -61,7 +61,11 @@ export default function InspectionForm({ kind, id, canReceive }: { kind: Inspect
       <label className="text-[12px] text-ink-soft">
         사진(최대 {INSPECTION_MAX_PHOTOS}장)
         <input type="file" accept="image/*" multiple className="mt-1 block text-[12px]"
-          onChange={(e) => setFiles([...(e.target.files ?? [])].filter((f) => f.type.startsWith("image/")).slice(0, INSPECTION_MAX_PHOTOS))} />
+          onChange={(e) => {
+            const picked = [...(e.target.files ?? [])], ok = picked.filter((f) => f.type.startsWith("image/"));
+            setFiles(ok.slice(0, INSPECTION_MAX_PHOTOS));
+            setErr(ok.length < picked.length ? `읽을 수 없는 사진 ${picked.length - ok.length}장을 뺐습니다. JPG나 PNG로 바꿔서 다시 올려 주세요` : "");
+          }} />
       </label>
       {canReceive && (
         <label className="flex items-center gap-1.5 text-[12px]">
