@@ -128,6 +128,7 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
     const supabase = createBrowserSupabase();
     const uploadedPaths: string[] = [];
     const fail = (key: I18nKey) => new SellError(t(lang, key));
+    const toUpload = (f: File) => resizeImage(f).catch(() => { throw fail("photo.unreadable"); });
     const startPrice = parseInt(price, 10);
     const created: { id: string | null } = { id: null };
     try {
@@ -136,7 +137,7 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) {
         if (editing) throw fail("sell.errLogin");
-        const photos = await Promise.all(files.slice(0, MAX_PHOTOS).map(async (f) => blobToDataUrl(await resizeImage(f))));
+        const photos = await Promise.all(files.slice(0, MAX_PHOTOS).map(async (f) => blobToDataUrl(await toUpload(f))));
         const d = { title, description, price, category, tradeMethod, crossBorder, condition, shippingPayer, shipDays, allowOffers, free, weightPick, weightOther };
         const kept = saveDraft(SELL_DRAFT_KEY, { ...d, photos });
         if (!kept && photos.length) saveDraft(SELL_DRAFT_KEY, { ...d, photos: [], photosLost: true });
@@ -146,7 +147,7 @@ export default function SellForm({ lang, hint, initial, prefill, importMsg, curr
       const images: string[] = [];
       for (const f of files.slice(0, MAX_PHOTOS)) {
         const path = `${auth.user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`;
-        const { error: upErr } = await supabase.storage.from("listing-images").upload(path, await resizeImage(f), { contentType: "image/jpeg" });
+        const { error: upErr } = await supabase.storage.from("listing-images").upload(path, await toUpload(f), { contentType: "image/jpeg" });
         if (upErr) throw fail("sell.errUpload");
         uploadedPaths.push(path);
         images.push(supabase.storage.from("listing-images").getPublicUrl(path).data.publicUrl);

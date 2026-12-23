@@ -29,7 +29,7 @@ export default function InspectionForm({ kind, id, canReceive }: { kind: Inspect
     try {
       for (const [i, f] of files.entries()) {
         const path = newPhotoPath(kind, id, i);
-        const { error } = await sb.storage.from(INSPECTION_BUCKET).upload(path, await resizeImage(f), { contentType: "image/jpeg", upsert: false });
+        const { error } = await sb.storage.from(INSPECTION_BUCKET).upload(path, await resizeImage(f).catch(() => { throw new Error(`사진 ${i + 1}번을 읽지 못했습니다. JPG나 PNG로 바꿔서 다시 올려 주세요`); }), { contentType: "image/jpeg", upsert: false });
         if (error) throw new Error(`사진 올리기 실패: ${error.message}`);
         paths.push(path);
       }

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { t, type Lang } from "@/lib/i18n";
+import { resizeImage } from "@/lib/image-resize";
 
 export type ChatMessage = {
   id: string; conversation_id: string; sender_id: string;
@@ -130,10 +131,12 @@ export default function ChatRoom(props: {
     if (file.size > MAX_IMAGE) { setError(t(lang, "chat.imageTooBig")); return; }
     setBusy(true); setError("");
     try {
-      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      // 거래 상대가 받는 파일이라 촬영 위치가 없는 사본만 보낸다
+      const photo = await resizeImage(file).catch(() => { throw new Error(t(lang, "photo.unreadable")); });
+      const ext = photo.type === "image/gif" ? "gif" : "jpg";
       const path = `${props.conversationId}/${props.viewerId}/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await createBrowserSupabase().storage.from("chat-images")
-        .upload(path, file, { contentType: file.type || "image/jpeg", upsert: false });
+        .upload(path, photo, { contentType: photo.type, upsert: false });
       if (upErr) throw new Error(t(lang, "chat.imageFail"));
       await post({ imagePath: path });
     } catch (err) {
